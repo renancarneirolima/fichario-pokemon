@@ -147,10 +147,24 @@ function filterBinders() {
 shelfSearch.oninput = filterBinders;
 document.getElementById('shelfClose').onclick = () => shelf.close();
 
+shelf.addEventListener('click', event => {
+  const open = shelf.querySelector('.binder-actions[open]');
+  if (open && !open.contains(event.target)) open.open = false;
+});
+shelf.addEventListener('cancel', event => {
+  const open = shelf.querySelector('.binder-actions[open]');
+  if (open) {
+    event.preventDefault();
+    open.open = false;
+    open.querySelector('summary').focus();
+  }
+});
 document.getElementById('allBinders').onclick = () => {
   if (!saveState()) return;
   const list = document.getElementById('shelfItems');
-  list.replaceChildren();
+  const tile = document.getElementById('createTile');
+  list.replaceChildren(tile);
+  setCreating(false);
   const keys = [baseKey, ...Object.keys(localStorage).filter(key => key.startsWith(shelfPrefix))];
   for (const key of keys) {
     const raw = localStorage.getItem(key);
@@ -174,6 +188,13 @@ document.getElementById('allBinders').onclick = () => {
     button.append(title, info, progress, summary);
     button.onclick = () => openBinder(key === baseKey ? '' : key.slice(shelfPrefix.length));
     const entry = document.createElement('article');
+    const actions = document.createElement('details');
+    actions.className = 'binder-actions';
+    actions.name = 'shelf-actions';
+    const trigger = document.createElement('summary');
+    trigger.textContent = '⋮';
+    trigger.setAttribute('aria-label', 'Opções de ' + title.textContent);
+    const panel = document.createElement('div');
     const rename = document.createElement('button');
     rename.type = 'button';
     rename.textContent = 'Renomear';
@@ -187,8 +208,11 @@ document.getElementById('allBinders').onclick = () => {
     form.append(input, confirm);
     form.hidden = true;
     rename.onclick = () => {
-      form.hidden = !form.hidden;
-      if (!form.hidden) { input.value = title.textContent; input.select(); }
+      actions.open = false;
+      form.hidden = false;
+      input.value = title.textContent;
+      input.focus();
+      input.select();
     };
     form.onsubmit = event => {
       event.preventDefault();
@@ -201,6 +225,8 @@ document.getElementById('allBinders').onclick = () => {
       } catch { showToast('Não foi possível salvar o nome.', 'error'); return; }
       if (key === storageKey) { state.title = name; renderBinder(false); }
       title.textContent = name;
+      trigger.setAttribute('aria-label', 'Opções de ' + name);
+      trigger.focus();
       filterBinders();
       form.hidden = true;
     };
@@ -209,6 +235,8 @@ document.getElementById('allBinders').onclick = () => {
     remove.className = 'delete-binder';
     remove.textContent = 'Excluir';
     remove.onclick = () => {
+      actions.open = false;
+      trigger.focus();
       if (!window.confirm('Excluir o fichário “' + title.textContent + '” e todas as cartas dele? Essa ação não pode ser desfeita.')) return;
       try {
         const remaining = keys.find(other => other !== key && localStorage.getItem(other));
@@ -226,14 +254,30 @@ document.getElementById('allBinders').onclick = () => {
         filterBinders();
       } catch { window.alert('Não foi possível excluir o fichário.'); }
     };
-    entry.append(button,rename,form,remove);
+    panel.append(rename, remove);
+    actions.append(trigger, panel);
+    entry.append(button, actions, form);
     list.append(entry);
   }
   shelfSearch.value = '';
   filterBinders();
   shelf.showModal();
 };
-document.getElementById('newBinder').onsubmit = event => {
+const createToggle = document.getElementById('createToggle');
+const createForm = document.getElementById('newBinder');
+function setCreating(open) {
+  createForm.hidden = !open;
+  createToggle.hidden = open;
+  createToggle.setAttribute('aria-expanded', String(open));
+  if (open) document.getElementById('newBinderName').focus();
+  else createForm.reset();
+}
+createToggle.onclick = () => setCreating(true);
+document.getElementById('cancelCreate').onclick = () => {
+  setCreating(false);
+  createToggle.focus();
+};
+createForm.onsubmit = event => {
   event.preventDefault();
   const input = document.getElementById('newBinderName');
   const title = input.value.trim();
