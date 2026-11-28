@@ -1376,26 +1376,27 @@ let ownershipIndex = null;
         const count = ui.activeSetCardsBuffer.length;
         const setName = ui.currentSetDetail.name || ui.currentSetDetail.id;
         const spp = getSlotsPerPage();
-        const neededPages = Math.min(200, Math.max(1, Math.ceil(count / spp)));
+        const cards = ui.activeSetCardsBuffer.slice();
+        document.querySelector('input[name="fillModeRadio"][value="append"]').checked = true;
         openCustomDialog({
-          title: 'Preencher Master Set: ' + setName,
-          message:
-            'Deseja adicionar todas as ' + count + ' cartas de "' + setName + '" no fichário? ' +
-            (neededPages > getTotalPages()
-              ? 'O fichário será expandido automaticamente para ' + neededPages + ' páginas para comportar toda a coleção!'
-              : 'Todas as cartas cabem perfeitamente nas ' + getTotalPages() + ' páginas atuais.'),
+          title: 'Preencher fichário',
+          message: 'Adicionar coloca as ' + count + ' cartas de “' + setName +
+            '” após o último bolso ocupado e mantém o nome do fichário. Substituir apaga todas as cartas atuais e muda o nome para “Master Set — ' + setName + '”.',
           showFillOptions: true,
           confirmLabel: 'Preencher ' + count + ' Cartas',
           onConfirm: function () {
             const modeRadio = document.querySelector('input[name="fillModeRadio"]:checked');
             const ownedRadio = document.querySelector('input[name="fillOwnedRadio"]:checked');
-            const replace = !modeRadio || modeRadio.value === 'replace';
+            const replace = modeRadio?.value === 'replace';
             const markOwned = !ownedRadio || ownedRadio.value === 'owned';
-            if (!markOwned) {
-              state.collectionMode = true;
+            const preparedCards = cards.map(c => normalizeCatalogCardForBinder(c, markOwned));
+            let end = replace ? -1 : state.slots.length - 1;
+            while (end >= 0 && !state.slots[end]) end--;
+            if (end + 1 + preparedCards.length > 200 * spp) {
+              showToast('A coleção ultrapassa a capacidade desta grade.', 'error');
+              return;
             }
-            const preparedCards = ui.activeSetCardsBuffer.map((c) => normalizeCatalogCardForBinder(c, markOwned));
-            if ((replace ? 0 : state.slots.length) + preparedCards.length > 200*spp) {showToast('A coleção ultrapassa a capacidade desta grade.', 'error');return;}
+            if (!markOwned) state.collectionMode = true;
             if (replace) {
               state.slots = preparedCards;
               state.currentPage = 0;
@@ -1405,8 +1406,6 @@ let ownershipIndex = null;
                 state.totalPages = reqPages;
               }
             } else {
-              let end = state.slots.length - 1;
-              while (end >= 0 && !state.slots[end]) end--;
               state.slots = state.slots.slice(0, end + 1).concat(preparedCards);
               const reqPages = Math.min(200, Math.max(1, Math.ceil(state.slots.length / spp)));
               if (reqPages > getTotalPages()) {
