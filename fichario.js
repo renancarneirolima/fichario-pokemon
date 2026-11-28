@@ -151,7 +151,9 @@ document.getElementById('shelfClose').onclick = () => shelf.close();
 document.getElementById('allBinders').onclick = () => {
   if (!saveState()) return;
   const list = document.getElementById('shelfItems');
-  list.replaceChildren();
+  const tile = document.getElementById('createTile');
+  list.replaceChildren(tile);
+  setCreating(false);
   const keys = [baseKey, ...Object.keys(localStorage).filter(key => key.startsWith(shelfPrefix))];
   for (const key of keys) {
     const raw = localStorage.getItem(key);
@@ -212,7 +214,21 @@ document.getElementById('allBinders').onclick = () => {
   filterBinders();
   shelf.showModal();
 };
-document.getElementById('newBinder').onsubmit = event => {
+const createToggle = document.getElementById('createToggle');
+const createForm = document.getElementById('newBinder');
+function setCreating(open) {
+  createForm.hidden = !open;
+  createToggle.hidden = open;
+  createToggle.setAttribute('aria-expanded', String(open));
+  if (open) document.getElementById('newBinderName').focus();
+  else createForm.reset();
+}
+createToggle.onclick = () => setCreating(true);
+document.getElementById('cancelCreate').onclick = () => {
+  setCreating(false);
+  createToggle.focus();
+};
+createForm.onsubmit = event => {
   event.preventDefault();
   const input = document.getElementById('newBinderName');
   const title = input.value.trim();
