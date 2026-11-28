@@ -19,8 +19,7 @@
          ======================================================================== */
       const defaultState = {
         title: 'Meu Fichário',
-        format: 'normal', tone: 'legacy', season: 'none', pocketW: 68, pocketH: 97, gutter: 5, useGap: true,
-        zoom: 100,
+        pocketW: 68, pocketH: 97, gutter: 5, useGap: true,
         viewMode: 2,             // 1 = 1 Página, 2 = Fichário Aberto (2 Páginas)
         cols: 3,                 // Colunas por página (1 a 6)
         rows: 3,                 // Linhas por página (1 a 6)
@@ -70,7 +69,7 @@
         Fire:      { pt: 'Fogo',       en: 'Fire',      label: 'Fogo' },
         Water:     { pt: 'Água',       en: 'Water',     label: 'Água' },
         Grass:     { pt: 'Planta',     en: 'Grass',     label: 'Planta' },
-        Lightning: { pt: 'Raios',      en: 'Lightning', label: 'Elétrico' },
+        Lightning: { pt: 'Raios',      en: 'Lightning', label: 'Raios' },
         Psychic:   { pt: 'Psíquico',   en: 'Psychic',   label: 'Psíquico' },
         Fighting:  { pt: 'Luta',       en: 'Fighting',  label: 'Lutador' },
         Darkness:  { pt: 'Escuridão',  en: 'Darkness',  label: 'Escuridão' },
@@ -99,7 +98,7 @@ function validateState(data) {
     result[key] = data[key];
   }
   result.totalPages = data.totalPages ?? data.minPages ?? defaultState.totalPages;
-  for (const [key,min,max] of [['cols',1,6],['rows',1,6],['totalPages',1,200],['zoom',60,150],['viewMode',1,2],['currentPage',0,199]]) {
+  for (const [key,min,max] of [['cols',1,6],['rows',1,6],['totalPages',1,200],['viewMode',1,2],['currentPage',0,199]]) {
     if (!Number.isInteger(result[key]) || result[key]<min || result[key]>max) throw Error('Valor inválido: '+key);
   }
   result.slots = data.slots.map(card => {
@@ -205,7 +204,29 @@ document.getElementById('allBinders').onclick = () => {
       filterBinders();
       form.hidden = true;
     };
-    entry.append(button,rename,form);
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'delete-binder';
+    remove.textContent = 'Excluir';
+    remove.onclick = () => {
+      if (!window.confirm('Excluir o fichário “' + title.textContent + '” e todas as cartas dele? Essa ação não pode ser desfeita.')) return;
+      try {
+        const remaining = keys.find(other => other !== key && localStorage.getItem(other));
+        if (key === storageKey && !remaining) {
+          localStorage.setItem(baseKey, JSON.stringify({...defaultState, slots: [], totalPages: 1}));
+        }
+        if (key !== storageKey || remaining || key !== baseKey) localStorage.removeItem(key);
+        if (key === storageKey) {
+          const target = remaining && remaining !== baseKey ? '#binder-' + remaining.slice(shelfPrefix.length) : '';
+          if (location.hash === target) location.reload();
+          else location.hash = target;
+          return;
+        }
+        entry.remove();
+        filterBinders();
+      } catch { window.alert('Não foi possível excluir o fichário.'); }
+    };
+    entry.append(button,rename,form,remove);
     list.append(entry);
   }
   shelfSearch.value = '';
@@ -443,7 +464,7 @@ let ownershipIndex = null;
       function renderBinder(withAnimation) {
         coverObserver?.disconnect();
         const root=document.documentElement;
-        root.dataset.format='normal';root.dataset.season=state.season;
+        root.dataset.format='normal';
         root.style.setProperty('--pocket-ratio',state.pocketW+' / '+state.pocketH);
         for(const [name,value] of [['--print-w',state.pocketW],['--print-h',state.pocketH],['--print-gap',state.useGap?state.gutter:0]])root.style.setProperty(name,value+'mm');
         updateCssVariables();
@@ -1144,9 +1165,10 @@ let ownershipIndex = null;
           if (reset) {
             document.getElementById('catalogScrollArea').scrollTop = 0;
             let matches = searchLocalCatalog(searchQuery,selectedSetId);
+            if (!ui.filterType && !ui.filterRarity) pendingFilter?.controller.abort();
             if (ui.filterType || ui.filterRarity) {
               updateCatalogStateViews(true,false);
-              const allowed = await fetchFilteredCardIdSetFromApi(searchQuery);
+              const allowed = await fetchFilteredCardIdSetFromApi(selectedSetId);
               if (version !== catalogVersion) return;
               matches = matches.filter(card => allowed.has(card.id));
             }
@@ -1200,22 +1222,38 @@ let ownershipIndex = null;
         }
         return params.join('&');
       }
-      // Consulta IDs correspondentes aos filtros de Tipo/Raridade para cruzar com uma Coleção selecionada
-      async function fetchFilteredCardIdSetFromApi(searchQuery) {
-        try {
-          const qp = buildTcgdexQueryParams('');
-          const setId = document.getElementById('catalogSetSelect').value;
-          const ids = new Set();
-          for(let page=1;;page++) {
-            const url='https://api.tcgdex.net/v2/'+ui.lang+'/cards?'+(setId?'set.id='+encodeURIComponent(setId)+'&':'')+'pagination:itemsPerPage=100&pagination:page='+page+'&'+qp.replace('image=notnull:','');
-            const response=await fetch(url); if(!response.ok) throw Error('Filtro indisponível');
-            const cards=await response.json(); const before=ids.size;
-            cards.forEach(card=>ids.add(card.id));
-            if(cards.length<100) return ids;
-            if(before===ids.size) throw Error('Paginação inválida');
-          }
-        } catch (_) {
-          throw Error('Filtro indisponível');
+      const filterCache = new Map();
+      let pendingFilter = null;
+
+      function fetchFilteredCardIdSetFromApi(setId) {
+        const params = buildTcgdexQueryParams('');
+        const url = 'https://api.tcgdex.net/v2/' + ui.lang + '/cards?' +
+          (setId ? 'set.id=' + encodeURIComponent(setId) + '&' : '') + params;
+        if (pendingFilter?.url === url && !pendingFilter.controller.signal.aborted) return pendingFilter.promise;
+        pendingFilter?.controller.abort();
+        if (filterCache.has(url)) return filterCache.get(url);
+        const controller = new AbortController();
+        const promise = loadFilteredIds(url, controller.signal).then(ids => {
+          if (filterCache.size >= 24) filterCache.delete(filterCache.keys().next().value);
+          filterCache.set(url, ids);
+          return ids;
+        }).finally(() => {
+          if (pendingFilter?.controller === controller) pendingFilter = null;
+        });
+        pendingFilter = {url, controller, promise};
+        return promise;
+      }
+
+      async function loadFilteredIds(url, signal) {
+        const ids = new Set();
+        for (let page = 1; ; page++) {
+          const response = await fetch(url + '&pagination:itemsPerPage=100&pagination:page=' + page, {signal});
+          if (!response.ok) throw Error('Filtro indisponível');
+          const cards = await response.json();
+          const before = ids.size;
+          cards.forEach(card => ids.add(card.id));
+          if (cards.length < 100) return ids;
+          if (before === ids.size) throw Error('Paginação inválida');
         }
       }
       function updateCatalogCounters(countDisplay, subtitleText) {
@@ -2011,9 +2049,9 @@ let ownershipIndex = null;
         // Painel retrátil de Personalização
         const settings = document.getElementById('binderSettings');
         function syncSettings() {
-          for (const [attr,value] of Object.entries({format:state.format,layout:state.cols+'x'+state.rows,tone:state.tone,season:state.season})) {
-            settings.querySelectorAll('[data-'+attr+']').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset[attr]===value)));
-          }
+          const layout = state.cols + 'x' + state.rows;
+          settings.querySelectorAll('[data-layout]').forEach(btn =>
+            btn.setAttribute('aria-pressed', String(btn.dataset.layout === layout)));
           settings.querySelectorAll('[data-mm]').forEach(input=>input.value=input.dataset.mm==='gutter' && !state.useGap ? 0 : state[input.dataset.mm]);
         }
         document.getElementById('toggleCustomizeBtn').onclick=()=>{syncSettings();settings.showModal();};
@@ -2021,8 +2059,6 @@ let ownershipIndex = null;
           if(event.target===settings){settings.close();return;}
           const d=event.target.dataset;
           if(d.layout){[state.cols,state.rows]=d.layout.split('x').map(Number);ui.selectedSlotIndex=null;}
-          else if(d.format) state.format=d.format;
-          else if(d.season) state.season=d.season;
           else return;
           renderBinder(false);saveState();syncSettings();
         });
