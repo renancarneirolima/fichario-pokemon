@@ -917,7 +917,6 @@ let ownershipIndex = null;
           if (!res.ok) return;
           const sets = await res.json();
           if (Array.isArray(sets)) {
-            ui.setsByLang.en = sets.slice().reverse();
             sets.forEach((s) => {
               if (s.logo) {
                 ui.enSetAssetMap[s.id] = s.logo.replace(/\/logo$/, '');
@@ -925,6 +924,7 @@ let ownershipIndex = null;
                 ui.enSetAssetMap[s.id] = s.symbol.replace('/univ/', '/en/').replace(/\/symbol$/, '');
               }
             });
+            if (ui.currentSetDetail) renderSelectedSetBanner(ui.currentSetDetail);
           }
         } catch (err) {
           console.warn('Mapa auxiliar EN indisponível no momento:', err);
@@ -1733,38 +1733,6 @@ let ownershipIndex = null;
           .replace(/"/g, '&quot;');
       }
       /* ========================================================================
-         13. SHOWCASE INICIAL DE BOAS-VINDAS (Apenas na 1ª visita sem dados salvos)
-         ======================================================================== */
-      async function loadStarterShowcaseIfFresh() {
-        try {
-          // Carrega os 9 iniciais clássicos de Kanto da coleção Pokémon 151 (sv03.5) para demonstrar o fichário
-          let res = await fetch('https://api.tcgdex.net/v2/pt/sets/sv03.5');
-          if (!res.ok) {
-            res = await fetch('https://api.tcgdex.net/v2/en/sets/sv03.5');
-          }
-          if (!res.ok) return;
-          const set151 = await res.json();
-          if (set151 && Array.isArray(set151.cards) && state.slots.length === 0) {
-            const firstNine = set151.cards.slice(0, 9).map((c) => ({
-              id: c.id,
-              localId: c.localId,
-              name: c.name,
-              image: c.image || '',
-              setId: set151.id,
-              setName: set151.name || '151',
-              owned: true,
-              variant: (c.localId === '003' || c.localId === '006' || c.localId === '009' || c.localId === '3' || c.localId === '6' || c.localId === '9') ? 'HOLO' : '',
-              condition: 'NM'
-            }));
-            state.slots = firstNine;
-            saveState();
-            renderBinder(true);
-          }
-        } catch (_) {
-          // Silencioso caso offline
-        }
-      }
-      /* ========================================================================
          14. EVENTOS E CONTROLES INTERATIVOS DA INTERFACE
          ======================================================================== */
       function renderThemeButtons() {
@@ -2419,6 +2387,7 @@ let ownershipIndex = null;
         bindAllEvents();
         renderBinder(false);
         // Carrega mapas de expansões e catálogo oficial paralelamente
+        void preloadEnglishSetAssetMap();
         renderSetDropdownOptions('', '');
 
       }
