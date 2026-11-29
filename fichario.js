@@ -322,6 +322,9 @@ let ownershipIndex = null;
       /* ========================================================================
          4. RESOLUÇÃO INTELIGENTE DE IMAGENS (TCGdex PT -> EN -> PokéTCG -> Placeholder)
          ======================================================================== */
+      function displayCardNumber(localId) {
+        return String(localId ?? '').replace(/^0+(?=[0-9])/, '');
+      }
       function extractSetIdFromCardId(cardId) {
         if (!cardId || typeof cardId !== 'string') return '';
         const idx = cardId.lastIndexOf('-');
@@ -364,7 +367,7 @@ let ownershipIndex = null;
           const cleanNum = String(card.localId).replace(/^0+/, '') || card.localId;
           return 'https://images.pokemontcg.io/' + normSet + '/' + cleanNum + (q === 'high' ? '_hires.png' : '.png');
         }
-        const label = encodeURIComponent((card.name || 'Carta') + (card.localId ? ' #' + card.localId : ''));
+        const label = encodeURIComponent((card.name || 'Carta') + (card.localId ? ' #' + displayCardNumber(card.localId) : ''));
         return 'https://placehold.co/245x342/1e293b/fbbf24?text=' + label;
       }
       // Tratamento progressivo automático caso alguma carta não tenha scan em PT ou falhe
@@ -785,7 +788,7 @@ let ownershipIndex = null;
                 escapeHtml(card.name) +
               '</div>' +
               '<div class="text-[9px] truncate">' +
-                (card.localId ? '#' + escapeHtml(String(card.localId)) : '') +
+                (card.localId ? '#' + escapeHtml(displayCardNumber(card.localId)) : '') +
                 (card.setName ? ' • ' + escapeHtml(card.setName) : '') +
               '</div>';
           pocket.appendChild(caption);
@@ -1424,7 +1427,7 @@ let ownershipIndex = null;
               escapeHtml(card.name) +
             '</div>' +
             '<div class="text-[10px] text-slate-400 truncate">' +
-              (card.localId ? '#' + escapeHtml(String(card.localId)) : '') +
+              (card.localId ? '#' + escapeHtml(displayCardNumber(card.localId)) : '') +
               (card.setName ? (card.localId ? ' • ' : '') + escapeHtml(card.setName) : '') +
             '</div>';
           item.appendChild(imgWrap);
@@ -1528,9 +1531,9 @@ let ownershipIndex = null;
         imgEl.src = getCardImageUrl(card, 'high');
         document.getElementById('inspectCardName').textContent = card.name || 'Carta Pokémon';
         document.getElementById('inspectSetInfo').textContent =
-          (card.setName || ' Pokémon TCG') + (card.localId ? ' • #' + card.localId : '');
+          (card.setName || ' Pokémon TCG') + (card.localId ? ' • #' + displayCardNumber(card.localId) : '');
         document.getElementById('inspectSlotPositionBadge').textContent = 'Bolso #' + (slotIndex + 1);
-        document.getElementById('inspectNumberField').textContent = card.localId ? '#' + card.localId : '-';
+        document.getElementById('inspectNumberField').textContent = card.localId ? '#' + displayCardNumber(card.localId) : '-';
         document.getElementById('inspectTypesField').textContent = 'Carregando...';
         document.getElementById('inspectIllustratorField').textContent = 'Carregando...';
         document.getElementById('inspectCategoryBadge').textContent = 'Pokémon TCG';
@@ -1587,11 +1590,11 @@ let ownershipIndex = null;
           : null;
         if (detail.localId) {
           document.getElementById('inspectNumberField').textContent =
-            detail.localId + (totalOfficial ? ' / ' + totalOfficial : '');
+            '#' + displayCardNumber(detail.localId) + (totalOfficial ? ' / ' + totalOfficial : '');
         }
         if (detail.set && detail.set.name) {
           document.getElementById('inspectSetInfo').textContent =
-            detail.set.name + (detail.localId ? ' • #' + detail.localId : '');
+            detail.set.name + (detail.localId ? ' • #' + displayCardNumber(detail.localId) : '');
           if (!card.setName) {
             card.setName = detail.set.name;
             saveState();
@@ -1899,7 +1902,7 @@ let ownershipIndex = null;
           image.onerror = () => window.handlePokemonCardImgError(image);
           image.src = getCardImageUrl(card, 'low');
           const detail = document.createElement('small');
-          detail.textContent = '#' + card.localId + ' · ' + card.setName;
+          detail.textContent = '#' + displayCardNumber(card.localId) + ' · ' + card.setName;
           button.append(image,document.createTextNode(card.name),detail);
           button.onclick = () => {
             const prompt = document.getElementById('ownershipDialog');
@@ -1932,7 +1935,7 @@ let ownershipIndex = null;
         for (const [key,item] of chosen) {
           total += item.count;
           const row = document.createElement('div');
-          row.textContent = item.card.name + ' #' + item.card.localId + ' · ' + (item.owned ? 'Tenho' : 'Não tenho') + ' ×' + item.count;
+          row.textContent = item.card.name + ' #' + displayCardNumber(item.card.localId) + ' · ' + (item.owned ? 'Tenho' : 'Não tenho') + ' ×' + item.count;
           for (const delta of [-1,1]) {
             const control = document.createElement('button');
             control.textContent = delta < 0 ? '−' : '+';
