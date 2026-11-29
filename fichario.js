@@ -330,100 +330,54 @@ let ownershipIndex = null;
         const idx = cardId.lastIndexOf('-');
         return idx > 0 ? cardId.substring(0, idx) : '';
       }
-      function normalizePokemontcgSetId(setId) {
-        if (!setId) return '';
-        // Converte ex: "sv03.5" -> "sv3pt5", "sv01" -> "sv1", "swsh04" -> "swsh4"
-        return setId
-          .toLowerCase()
-          .replace(/^([a-z]+)0+(\d)/, '$1$2')
-          .replace('.', 'pt');
-      }
-      function getCardImageUrl(card, quality) {
-        const q = quality === 'high' ? 'high' : 'low';
-        if (!card) return 'https://placehold.co/245x342/1e293b/fbbf24?text=Pokemon+TCG';
-        // Caso já seja URL direta com extensão (ex: vinda da API fallback pokemontcg.io)
-        if (card.directImageSmall || card.directImageLarge) {
-          return q === 'high'
-            ? (card.directImageLarge || card.directImageSmall)
-            : (card.directImageSmall || card.directImageLarge);
+      function setCardImage(img, card, quality, language = ui.lang) {
+        const urls = new Set();
+        const addAsset = base => {
+          if (!base) return;
+          urls.add(/\.(webp|png|jpe?g)(?:[?#]|$)/i.test(base) ? base : base + '/' + quality + '.webp');
+        };
+        const alternate = snapshot.frontImages?.[card.id];
+        if (alternate?.includes('digitaloceanspaces.com')) {
+          const scan = quality === 'high' ? alternate.replace('_SM.', '_LG.') : alternate;
+          if (language === 'pt') urls.add(scan.replace('_EN_', '_PT_'));
+          urls.add(scan);
+          urls.add(alternate);
+        } else if (alternate) {
+          urls.add(alternate);
         }
-        if (card.image) {
-          if (/\.(webp|png|jpg|jpeg)$/i.test(card.image)) {
-            return card.image;
-          }
-          return card.image + '/' + q + '.webp';
+        addAsset(card.image);
+        if (card.image?.includes('/pt/')) addAsset(card.image.replace('/pt/', '/en/'));
+        const direct = quality === 'high' ? card.directImageLarge : card.directImageSmall;
+        if (direct || card.directImageSmall || card.directImageLarge) {
+          urls.add(direct || card.directImageSmall || card.directImageLarge);
         }
-        // Se card.image veio ausente em PT, tenta construir pela base oficial em Inglês da mesma coleção
+        // Some editions have scans on the English CDN even without an image field.
         const setId = card.setId || extractSetIdFromCardId(card.id);
-        if (ui.enCardImageCache[card.id]) {
-          return ui.enCardImageCache[card.id] + '/' + q + '.webp';
-        }
-        if (setId && ui.enSetAssetMap[setId] && card.localId) {
-          return ui.enSetAssetMap[setId] + '/' + card.localId + '/' + q + '.webp';
-        }
-        // Fallback direto para images.pokemontcg.io antes do placeholder
-        if (setId && card.localId) {
-          const normSet = normalizePokemontcgSetId(setId);
-          const cleanNum = String(card.localId).replace(/^0+/, '') || card.localId;
-          return 'https://images.pokemontcg.io/' + normSet + '/' + cleanNum + (q === 'high' ? '_hires.png' : '.png');
-        }
-        const label = encodeURIComponent((card.name || 'Carta') + (card.localId ? ' #' + displayCardNumber(card.localId) : ''));
-        return 'https://placehold.co/245x342/1e293b/fbbf24?text=' + label;
-      }
-      // Tratamento progressivo automático caso alguma carta não tenha scan em PT ou falhe
-      window.handlePokemonCardImgError = async function (imgEl) {
-        if (!imgEl) return;
-        const step = parseInt(imgEl.dataset.fallbackStep || '0', 10);
-        const cardId = imgEl.dataset.cardId || '';
-        const localId = imgEl.dataset.localId || '';
-        const setId = imgEl.dataset.setId || extractSetIdFromCardId(cardId);
-        const cardName = imgEl.dataset.cardName || 'Pokémon TCG';
-        const quality = imgEl.dataset.quality === 'high' ? 'high' : 'low';
-        // Etapa 1: Se estava tentando scan em /pt/, troca para /en/
-        if (step === 0) {
-          imgEl.dataset.fallbackStep = '1';
-          if (imgEl.src.includes('/pt/')) {
-            imgEl.src = imgEl.src.replace('/pt/', '/en/');
+        const base = ui.enSetAssetMap[setId];
+        if (base && card.localId) addAsset(base + '/' + encodeURIComponent(card.localId));
+
+        const label = (card.name || 'Carta') + (card.localId ? ' #' + displayCardNumber(card.localId) : '');
+        img.alt = label;
+        const candidates = urls.values();
+        function nextImage() {
+          const next = candidates.next();
+          if (!next.done) {
+            img.src = next.value;
             return;
           }
+          img.onerror = null;
+          img.alt = label + ' — Imagem indisponível';
+          const text = escapeHtml(label);
+          const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 250 350">'
+            + '<rect width="250" height="350" rx="12" fill="#222435"/>'
+            + '<g text-anchor="middle" font-family="sans-serif" fill="white">'
+            + '<text x="125" y="160" font-size="14">Imagem indisponível</text>'
+            + '<text x="125" y="188" font-size="11">' + text + '</text></g></svg>';
+          img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
         }
-        // Etapa 2: Consulta rapidamente a carta em Inglês na TCGdex para pegar o caminho exato de asset
-        if (step <= 1 && cardId) {
-          imgEl.dataset.fallbackStep = '2';
-          try {
-            if (!ui.enCardImageCache[cardId]) {
-              const res = await fetch('https://api.tcgdex.net/v2/en/cards/' + encodeURIComponent(cardId));
-              if (res.ok) {
-                const data = await res.json();
-                if (data && data.image) {
-                  ui.enCardImageCache[cardId] = data.image;
-                }
-              }
-            }
-            if (ui.enCardImageCache[cardId]) {
-              const candidate = ui.enCardImageCache[cardId] + '/' + quality + '.webp';
-              if (candidate !== imgEl.src) {
-                imgEl.src = candidate;
-                return;
-              }
-            }
-          } catch (_) {
-            // Prossegue silenciosamente para próximo fallback
-          }
-        }
-        // Etapa 3: Tenta CDN oficial images.pokemontcg.io
-        if (step <= 2 && setId && localId) {
-          imgEl.dataset.fallbackStep = '3';
-          const normSet = normalizePokemontcgSetId(setId);
-          const cleanNum = String(localId).replace(/^0+/, '') || localId;
-          imgEl.src = 'https://images.pokemontcg.io/' + normSet + '/' + cleanNum + (quality === 'high' ? '_hires.png' : '.png');
-          return;
-        }
-        // Etapa 4: Placeholder elegante com nome e número da carta
-        imgEl.onerror = null;
-        const safeText = encodeURIComponent(cardName + (localId ? '\n#' + localId : ''));
-        imgEl.src = 'https://placehold.co/245x342/1e293b/fbbf24?text=' + safeText;
-      };
+        img.onerror = nextImage;
+        nextImage();
+      }
       /* ========================================================================
          5. CÁLCULOS DE GRADE, PÁGINAS E REORGANIZAÇÃO DINÂMICA
          ======================================================================== */
@@ -674,15 +628,8 @@ let ownershipIndex = null;
           pocket.draggable = true;
           const isMissing = state.collectionMode && card.owned === false;
           const img = document.createElement('img');
-          img.src = getCardImageUrl(card, 'low');
-          img.alt = card.name || 'Carta Pokémon';
+          setCardImage(img, card, 'low');
           img.loading = 'lazy';
-          img.dataset.cardId = card.id || '';
-          img.dataset.localId = card.localId || '';
-          img.dataset.setId = card.setId || extractSetIdFromCardId(card.id);
-          img.dataset.cardName = card.name || 'Carta';
-          img.dataset.quality = 'low';
-          img.onerror = function () { window.handlePokemonCardImgError(this); };
           img.className = 'w-[95%] h-[95%] object-contain rounded-[6px] pointer-events-none select-none transition-transform duration-200 group-hover:scale-[1.03]' +
             (isMissing ? ' missing-card-visual' : '');
           pocket.appendChild(img);
@@ -1400,15 +1347,8 @@ let ownershipIndex = null;
             imgWrap.appendChild(ownedTag);
           }
           const img = document.createElement('img');
-          img.src = getCardImageUrl(card, 'low');
-          img.alt = card.name;
+          setCardImage(img, card, 'low');
           img.loading = 'lazy';
-          img.dataset.cardId = card.id || '';
-          img.dataset.localId = card.localId || '';
-          img.dataset.setId = card.setId || extractSetIdFromCardId(card.id);
-          img.dataset.cardName = card.name || 'Carta';
-          img.dataset.quality = 'low';
-          img.onerror = function () { window.handlePokemonCardImgError(this); };
           img.className = 'w-full h-full object-contain group-hover:scale-105 transition-transform duration-200 pointer-events-none';
           // Botão flutuante de adicionar ao fichário
           const addOverlay = document.createElement('div');
@@ -1521,14 +1461,7 @@ let ownershipIndex = null;
         ui.inspectingSlotIndex = slotIndex;
         reset3DTilt();
         const imgEl = document.getElementById('inspectCardImg');
-        imgEl.dataset.fallbackStep = '0';
-        imgEl.dataset.cardId = card.id || '';
-        imgEl.dataset.localId = card.localId || '';
-        imgEl.dataset.setId = card.setId || extractSetIdFromCardId(card.id);
-        imgEl.dataset.cardName = card.name || 'Carta';
-        imgEl.dataset.quality = 'high';
-        imgEl.onerror = function () { window.handlePokemonCardImgError(this); };
-        imgEl.src = getCardImageUrl(card, 'high');
+        setCardImage(imgEl, card, 'high');
         document.getElementById('inspectCardName').textContent = card.name || 'Carta Pokémon';
         document.getElementById('inspectSetInfo').textContent =
           (card.setName || ' Pokémon TCG') + (card.localId ? ' • #' + displayCardNumber(card.localId) : '');
@@ -1895,12 +1828,7 @@ let ownershipIndex = null;
           const image = document.createElement('img');
           image.loading = 'lazy';
           image.alt = '';
-          image.dataset.cardId = card.id;
-          image.dataset.localId = card.localId || '';
-          image.dataset.setId = card.setId || extractSetIdFromCardId(card.id);
-          image.dataset.cardName = card.name;
-          image.onerror = () => window.handlePokemonCardImgError(image);
-          image.src = getCardImageUrl(card, 'low');
+          setCardImage(image, card, 'low', field('Lang').value);
           const detail = document.createElement('small');
           detail.textContent = '#' + displayCardNumber(card.localId) + ' · ' + card.setName;
           button.append(image,document.createTextNode(card.name),detail);
