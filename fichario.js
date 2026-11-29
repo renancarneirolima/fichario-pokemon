@@ -330,7 +330,26 @@ let ownershipIndex = null;
         const idx = cardId.lastIndexOf('-');
         return idx > 0 ? cardId.substring(0, idx) : '';
       }
-      function setCardImage(img, card, quality, language = ui.lang) {
+      const unavailableCatalogImages = new Set();
+      function catalogHasImage(card, lang) {
+        return !unavailableCatalogImages.has(lang + '/' + card.id) && Boolean(
+          snapshot.frontImages?.[card.id] || card.image || card.directImageSmall || card.directImageLarge ||
+          (card.localId && ui.enSetAssetMap[card.setId || extractSetIdFromCardId(card.id)])
+        );
+      }
+      function setCatalogImage(item, img, card, lang, removed) {
+        item.inert = true;
+        img.onload = () => { item.inert = false; };
+        setCardImage(img, card, 'low', lang, () => {
+          queueMicrotask(() => {
+            if (!item.isConnected) return;
+            unavailableCatalogImages.add(lang + '/' + card.id);
+            item.remove();
+            removed();
+          });
+        });
+      }
+      function setCardImage(img, card, quality, language = ui.lang, unavailable) {
         const urls = new Set();
         const addAsset = base => {
           if (!base) return;
@@ -366,6 +385,7 @@ let ownershipIndex = null;
             return;
           }
           img.onerror = null;
+          if (unavailable) { unavailable(); return; }
           img.alt = label + ' — Imagem indisponível';
           const text = escapeHtml(label);
           const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 250 350">'
@@ -1132,7 +1152,7 @@ let ownershipIndex = null;
         return cardSearchIndex.get(card).includes(term);
       }
       function searchLocalCatalog(query,setId) {
-        const cards=localCards[ui.lang];
+        const cards=localCards[ui.lang].filter(card => catalogHasImage(card, ui.lang));
         const group=setId ? cards.filter(c=>c.setId===setId) : cards;
         ui.activeSetCardsBuffer=setId ? group : null;
         ui.currentSetDetail=setId ? {id:setId,name:group[0]?.setName || setId,cards:group} : null;
@@ -1289,7 +1309,7 @@ let ownershipIndex = null;
             setId: c.set && c.set.id ? c.set.id : '',
             setName: c.set && c.set.name ? c.set.name : ''
           }));
-          const filtered = applyStatusFilterToCards(mapped);
+          const filtered = applyStatusFilterToCards(mapped).filter(card => catalogHasImage(card, ui.lang));
           if (ui.catalogPage === 1 && filtered.length) {
             document.getElementById('catalogGrid').replaceChildren();
             ui.catalogCards = [];
@@ -1347,7 +1367,17 @@ let ownershipIndex = null;
             imgWrap.appendChild(ownedTag);
           }
           const img = document.createElement('img');
-          setCardImage(img, card, 'low');
+          setCatalogImage(item, img, card, ui.lang, () => {
+            ui.catalogCards = ui.catalogCards.filter(c => c !== card);
+            if (ui.catalogMatches) {
+              ui.catalogMatches = ui.catalogMatches.filter(c => c !== card);
+              updateCatalogCounters(ui.catalogMatches.length, 'Catálogo por número');
+            } else {
+              updateCatalogCounters(ui.catalogCards.length + (ui.catalogHasMore ? '+' : ''), 'Catálogo Global');
+            }
+            updateCatalogStateViews(false, !ui.catalogCards.length);
+            if (!grid.childElementCount && ui.catalogHasMore) fetchCatalogCards(false);
+          });
           img.loading = 'lazy';
           img.className = 'w-full h-full object-contain group-hover:scale-105 transition-transform duration-200 pointer-events-none';
           // Botão flutuante de adicionar ao fichário
@@ -1398,10 +1428,11 @@ let ownershipIndex = null;
           showToast('Selecione uma coleção com cartas carregadas primeiro.', 'info');
           return;
         }
-        const count = ui.activeSetCardsBuffer.length;
+        const cards = ui.activeSetCardsBuffer.filter(card => catalogHasImage(card, ui.lang));
+        const count = cards.length;
+        if (!count) { showToast('Nenhuma carta com imagem disponível.', 'info'); return; }
         const setName = ui.currentSetDetail.name || ui.currentSetDetail.id;
         const spp = getSlotsPerPage();
-        const cards = ui.activeSetCardsBuffer.slice();
         document.querySelector('input[name="fillModeRadio"][value="append"]').checked = true;
         openCustomDialog({
           title: 'Preencher fichário',
@@ -1814,7 +1845,7 @@ let ownershipIndex = null;
         const query = normalizeSearch(field('Query').value);
         const set = field('Set').value;
         matches = query.length < 3 ? [] : localCards[field('Lang').value].filter(card =>
-          (!set || set === card.setId) && matchesCatalogQuery(card, query));
+          (!set || set === card.setId) && matchesCatalogQuery(card, query) && catalogHasImage(card, field('Lang').value));
         shown = 0;
         field('Grid').replaceChildren();
         field('Scroll').scrollTop = 0;
@@ -1822,13 +1853,20 @@ let ownershipIndex = null;
           matches.length ? matches.length + ' resultados' : 'Nenhuma carta encontrada.';
         moreResults();
       }
-      function moreResults() {
-        for (const card of matches.slice(shown, shown + 9)) {
+      function moreResults(batchSize = 9) {
+        for (const card of matches.slice(shown, shown + batchSize)) {
           const button = document.createElement('button');
           const image = document.createElement('img');
           image.loading = 'lazy';
           image.alt = '';
-          setCardImage(image, card, 'low', field('Lang').value);
+          setCatalogImage(button, image, card, field('Lang').value, () => {
+            const index = matches.indexOf(card);
+            if (index < 0) return;
+            matches.splice(index, 1);
+            shown--;
+            field('Hint').textContent = matches.length ? matches.length + ' resultados' : 'Nenhuma carta encontrada.';
+            moreResults(1);
+          });
           const detail = document.createElement('small');
           detail.textContent = '#' + displayCardNumber(card.localId) + ' · ' + card.setName;
           button.append(image,document.createTextNode(card.name),detail);
