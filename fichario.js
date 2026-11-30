@@ -20,6 +20,7 @@
       const defaultState = {
         title: 'Meu Fichário',
         pocketW: 68, pocketH: 97, gutter: 5, useGap: true,
+        viewModeChosen: false,
         viewMode: 2,             // 1 = 1 Página, 2 = Fichário Aberto (2 Páginas)
         cols: 3,                 // Colunas por página (1 a 6)
         rows: 3,                 // Linhas por página (1 a 6)
@@ -101,6 +102,7 @@ function validateState(data) {
   for (const [key,min,max] of [['cols',1,6],['rows',1,6],['totalPages',1,200],['viewMode',1,2],['currentPage',0,199]]) {
     if (!Number.isInteger(result[key]) || result[key]<min || result[key]>max) throw Error('Valor inválido: '+key);
   }
+  if (!result.viewModeChosen) result.viewMode = 2;
   result.slots = data.slots.map(card => {
     if (card === null) return null;
     if (!card || typeof card.name !== 'string') throw Error('Carta inválida');
@@ -456,11 +458,15 @@ let ownershipIndex = null;
           showToast('Fichário definido com ' + clamped + (clamped === 1 ? ' página' : ' páginas') + ' (' + newCapacity + ' bolsos).', 'info');
         }
       }
+      function spreadStart(page) {
+        return page - page % state.viewMode;
+      }
       function clampCurrentPage() {
         const total = getTotalPages();
         if (state.currentPage >= total) {
           state.currentPage = Math.max(0, total - 1);
         }
+        state.currentPage = spreadStart(state.currentPage);
       }
       // Ajusta largura base do bolso conforme quantidade de colunas para manter proporção harmônica
       function updateCssVariables() {
@@ -480,10 +486,9 @@ let ownershipIndex = null;
       /* ========================================================================
          6. RENDERIZAÇÃO COMPLETA DO FICHÁRIO E BOLSOS
          ======================================================================== */
-      let coverObserver;
       let coverVisible = true;
       function renderBinder(withAnimation) {
-        coverObserver?.disconnect();
+
         const root=document.documentElement;
         root.dataset.format='normal';
         root.style.setProperty('--pocket-ratio',state.pocketW+' / '+state.pocketH);
@@ -494,8 +499,7 @@ let ownershipIndex = null;
         const totalPages = getTotalPages();
         const maxSlots = getMaxBinderSlots();
         // Atualiza textos de topo e capa
-        document.getElementById('formatTitle').textContent = 'Fichário Normal · ' + state.cols + '×' + state.rows;
-        document.getElementById('formatSummary').textContent = gridSummary(state);
+        document.getElementById('formatTitle').textContent = state.title || 'Meu Fichário';
         document.getElementById('binderTitleInput').value = state.title;
         document.getElementById('binderCoverTitle').textContent = state.title || 'Fichário Pokémon TCG';
         document.getElementById('binderThemeBadgeIcon').textContent = state.themeIcon || '🔥';
@@ -533,29 +537,23 @@ let ownershipIndex = null;
         }
         // Destaca botões ativos de visualização e personalização
         syncControlButtonsUI();
-        const last = state.currentPage + 1 === totalPages;
+        const onCover = coverVisible && state.currentPage === 0;
+        const endPage = Math.min(totalPages, state.currentPage + state.viewMode);
+        const last = !onCover && endPage === totalPages;
         const next = document.getElementById('nextPageBtn');
-        document.getElementById('pageLabel').textContent = 'Página ' + (state.currentPage + 1);
-        document.getElementById('prevPageBtn').disabled = state.currentPage === 0;
+        const first = state.currentPage + 2;
+        document.getElementById('pageLabel').textContent = onCover ? 'Capa' :
+          endPage + 1 === first ? 'Página ' + first : 'Páginas ' + first + '–' + (endPage + 1);
+        document.getElementById('prevPageBtn').disabled = onCover;
         next.textContent = last ? '+' : '›';
         next.disabled = last && totalPages >= 200;
         next.setAttribute('aria-label', last ? 'Criar página' : 'Próxima página');
         const spread = document.getElementById('binderSpreadContainer');
         spread.innerHTML = '';
         spread.className = 'flex items-stretch justify-center relative finish-' + state.pocketFinish + (withAnimation ? ' page-animate' : '');
-        if (coverVisible && state.currentPage === 0) {
+        if (onCover) {
           spread.classList.add('cover-spread');
           CoverEditor.mount(spread,state,{maxSlots,ownedCards,missingCards});
-          const sheet=createBinderPageElement(0,'right');
-          spread.appendChild(sheet);
-          const paper=spread.querySelector('.cover-paper');
-          const shell=paper.parentElement;
-          function fitCover(){
-            
-            shell.style.width=sheet.offsetWidth+'px';paper.style.height=sheet.offsetHeight+'px';
-          }
-          fitCover();
-          coverObserver=new ResizeObserver(fitCover);coverObserver.observe(sheet);
           return;
         }
         if (state.viewMode === 1 || totalPages === 1) {
@@ -613,6 +611,8 @@ let ownershipIndex = null;
         const pageEl = document.createElement('div');
         pageEl.className = sheetClass + ' ' + radiusClass + ' p-2.5 sm:p-4 flex flex-col justify-between relative transition-colors';
         const gridEl = document.createElement('div');
+        gridEl.className = 'pocket-grid';
+        gridEl.style.setProperty('--columns',state.cols);
         gridEl.style.display = 'grid';
         gridEl.style.gridTemplateColumns = 'repeat(' + state.cols + ', var(--slot-w))';
         gridEl.style.gap = state.useGap ? 'calc('+state.gutter+'px * var(--zoom))' : '0';
@@ -627,7 +627,7 @@ let ownershipIndex = null;
         const textMutedClass = state.sheetBg === 'white' ? 'text-slate-500' : 'text-slate-400/80';
         footer.className = 'mt-2.5 pt-1.5 border-t border-current/10 flex items-center justify-between text-[10px] font-medium ' + textMutedClass;
         footer.innerHTML =
-          '<span>Página ' + (pageIndex + 1) + '</span>' +
+          '<span>Página ' + (pageIndex + 2) + '</span>' +
           '<span>Bolsos #' + (startSlot + 1) + '–' + (startSlot + spp) + '</span>';
         pageEl.appendChild(footer);
         return pageEl;
@@ -877,6 +877,7 @@ let ownershipIndex = null;
         }
         state.slots[idx] = entry;
         // Navega automaticamente até a página onde a carta entrou se estiver fora de vista
+        coverVisible = false;
         const targetPage = Math.floor(idx / spp);
         const visibleEndPage = state.viewMode === 2 ? state.currentPage + 1 : state.currentPage;
         if (targetPage < state.currentPage || targetPage > visibleEndPage) {
@@ -1678,7 +1679,7 @@ let ownershipIndex = null;
               showToast('Arquivo JSON inválido para o PokéBinder.', 'error');
               return;
             }
-            state = validateState(parsed); ui.selectedSlotIndex=null;
+            state = validateState(parsed); coverVisible = state.currentPage === 0; ui.selectedSlotIndex=null;
             saveState();
             renderBinder(true);
             fetchCatalogCards(true);
@@ -1937,7 +1938,8 @@ let ownershipIndex = null;
         if (!pending.length) return;
         for (const [slot,card] of pending) state.slots[slot] = card;
         state.totalPages = Math.max(getTotalPages(),Math.ceil(index/spp));
-        state.currentPage = Math.floor(pending[0][0]/spp);
+        coverVisible = false;
+        state.currentPage = spreadStart(Math.floor(pending[0][0]/spp));
         saveState();
         picker.close();
       };
@@ -2048,17 +2050,20 @@ let ownershipIndex = null;
         const titleInput = document.getElementById('binderTitleInput');
         titleInput.addEventListener('input', function () {
           state.title = titleInput.value;
+          document.getElementById('formatTitle').textContent = state.title || 'Meu Fichário';
           const coverTitle=document.querySelector('.cover-title');
           if(coverTitle){coverTitle.textContent=state.title||'Meu Fichário';}
           document.getElementById('binderCoverTitle').textContent = state.title || 'Fichário Pokémon TCG';
           saveState();
         });
         document.getElementById('view1PageBtn').addEventListener('click', function () {
+          state.viewModeChosen = true;
           state.viewMode = 1;
           saveState();
           renderBinder(true);
         });
         document.getElementById('view2PageBtn').addEventListener('click', function () {
+          state.viewModeChosen = true;
           state.viewMode = 2;
           if (state.currentPage % 2 !== 0) state.currentPage--;
           saveState();
@@ -2171,11 +2176,18 @@ let ownershipIndex = null;
           renderBinder(false);
         });
         function turnPage(direction) {
-          const target = state.currentPage + direction;
-          if (target < 0 || target >= 200) return;
-          if (target === getTotalPages()) state.totalPages = target + 1;
-          state.currentPage = target;
-          coverVisible = target === 0;
+          if (coverVisible && state.currentPage === 0) {
+            if (direction < 0) return;
+            coverVisible = false;
+          } else if (direction < 0 && state.currentPage === 0) {
+            coverVisible = true;
+          } else {
+            coverVisible = false;
+            const target = Math.min(getTotalPages(), state.currentPage + direction * state.viewMode);
+            if (target >= 200) return;
+            if (target === getTotalPages()) state.totalPages++;
+            state.currentPage = spreadStart(Math.max(0, target));
+          }
           ui.selectedSlotIndex = null;
           saveState();
           renderBinder(true);
@@ -2429,11 +2441,8 @@ let ownershipIndex = null;
          15. INICIALIZAÇÃO DA APLICAÇÃO
          ======================================================================== */
       async function initApp() {
-        const hadSavedState = loadSavedState();
-        // Em telas móveis menores inicia em 1 página caso seja o primeiro acesso
-        if (!hadSavedState && window.innerWidth < 768) {
-          state.viewMode = 1;
-        }
+        loadSavedState();
+        coverVisible = state.currentPage === 0;
         renderThemeButtons();
         toggleCatalogDrawer(false);
         setup3DCardInteractions();

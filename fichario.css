@@ -390,7 +390,7 @@ header>div:first-child{min-height:46px;padding-block:4px}
 .binder-heading{display:flex;align-items:center;flex-wrap:wrap;gap:12px;color:var(--print)}
 #allBinders{padding:5px 14px 5px 0;border-right:1px solid var(--line);font-weight:600}
 #allBinders span{font-size:1.25em;margin-right:4px}
-#formatTitle{font-size:1.13rem}#formatSummary{border:1px solid var(--line);border-radius:2em;padding:3px 10px;font-size:.8rem}
+#formatTitle{font-size:1.13rem}
 #binderShelf[open]{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:clamp(20px,5vw,72px);background:#f7f6f2;color:var(--print)}
 #binderShelf section{max-width:960px;margin:auto}#shelfTitle{font-size:2rem;font-weight:700}
 #newBinder{margin:24px 0}#newBinder label,#shelfItems small{display:block}#newBinder div{display:flex;flex-wrap:wrap;gap:8px;margin-top:5px}
@@ -470,3 +470,26 @@ header>div:first-child{min-height:46px;padding-block:4px}
 .binder-actions>div{position:absolute;right:0;top:100%;display:grid;min-width:140px;padding:4px;background:white;border:1px solid #dedce7;border-radius:12px;box-shadow:0 5px 16px #28223922}
 #shelfItems .binder-actions button{width:100%;border:0;border-radius:8px;padding:10px;text-align:left}
 #shelfItems .binder-actions button:hover{background:#f6f5fa}
+
+.cover-spread .cover-paper{aspect-ratio:10/13}
+.page-nav{flex:none}
+@media screen and (max-width:767px){
+  .page-nav{padding-bottom:max(6px,env(safe-area-inset-bottom))}
+  .page-nav button{min-width:44px;min-height:44px;touch-action:manipulation}
+  #binderViewport>.m-auto{width:100%;min-width:0}
+  #binderOuterCover{zoom:1}
+  #binderSpreadContainer{gap:4px}
+  #binderSpreadContainer>.cover-shell{width:min(100%,380px);margin-inline:auto}
+  #binderSpreadContainer>[class*="sheet-"]{flex:1 1 0;min-width:0;padding:4px}
+  #binderSpreadContainer>div:empty{display:none}
+  #binderSpreadContainer .pocket-grid{grid-template-columns:repeat(var(--columns),minmax(0,1fr))!important;gap: min(2px, var(--print-gap))!important}
+  #binderSpreadContainer .pocket-grid>div,#binderSpreadContainer .binder-pocket{width:100%!important;min-width:0}
+  #binderSpreadContainer .pocket-caption{padding:1px}
+  #binderSpreadContainer .pocket-caption>div{font-size:7px}
+}
+@media screen and (max-width:767px){
+  .studio-workspace>main{display:flex;flex:1;flex-direction:column}
+  #binderViewport{display:flex;flex:1;overflow:auto}
+  #binderViewport>.m-auto{margin:auto}
+  #binderSpreadContainer{display:flex;justify-content:center}
+}
