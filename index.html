@@ -719,11 +719,15 @@
 </section></dialog>
 <section popover id="organizeMenu" aria-labelledby="organizeTitle">
 <h2 id="organizeTitle">Organizar as cartas</h2>
-<button data-order="type">Por cor <small>Agrupar por tipo de energia</small></button>
+<div id="orderChoices"><button id="chooseColors">Por cor <small>Agrupar por tipo de energia</small></button>
 <button data-order="dex">Por nº de Pokédex <small>Do menor para o maior</small></button>
 <button data-order="date">Por lançamento <small>Coleções mais antigas primeiro</small></button>
 <button data-order="owned">Por tenho / não tenho <small>As que você tem primeiro</small></button>
-<p role="status" id="organizeStatus"></p></section>
+</div><div id="colorEditor" hidden>
+<p>Arraste pela alça. A primeira cor vem primeiro no fichário.</p>
+<ol id="colorList"></ol>
+<div class="colorActions"><button id="cancelColors">Voltar</button><button data-order="type">Aplicar ordem</button></div>
+</div><p role="status" id="organizeStatus"></p></section>
 <dialog id="picker" aria-labelledby="pickerTitle">
 <header><div><small id="pickerPage"></small><h2 id="pickerTitle">Adicionar cartas</h2></div><button id="pickerClose" aria-label="Fechar">×</button></header>
 <div class="picker-layout"><section class="picker-search"><input id="pickerQuery" type="search" aria-label="Pesquisar cartas" placeholder="Busque por nome, número ou coleção" autofocus>

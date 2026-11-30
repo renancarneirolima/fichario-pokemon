@@ -493,3 +493,14 @@ header>div:first-child{min-height:46px;padding-block:4px}
   #binderViewport>.m-auto{margin:auto}
   #binderSpreadContainer{display:flex;justify-content:center}
 }
+
+#organizeMenu:has(#colorEditor:not([hidden])){inset:50% auto auto 50%;transform:translate(-50%,-50%);width:min(310px,calc(100vw - 24px));max-height:90dvh;overflow:auto}
+#organizeMenu [hidden]{display:none!important}
+#colorEditor p{font-size:.85rem;color:#645e70;margin:0 0 10px}
+#colorList{list-style:none;padding:0;margin:0;max-height:min(50dvh,380px);overflow:auto;overscroll-behavior:contain}
+#colorList li{display:flex;align-items:center;gap:10px;background:#faf9fd;border:1px solid #e4dfed;border-radius:9px;margin:3px 2px;padding:0 8px;font-weight:600}
+#colorList li.moving{background:#eee9fc;border-color:#8c78cf}
+#colorList i{width:15px;height:15px;border-radius:50%;background:var(--swatch);border:1px solid #0002}
+#colorList .grip{margin-left:auto;width:44px;min-height:40px;text-align:center;touch-action:none;cursor:grab;color:#695888;font-size:20px;user-select:none}
+.colorActions{display:flex;gap:8px;margin-top:10px}
+#organizeMenu .colorActions button{text-align:center}#organizeMenu .colorActions [data-order]{background:#59499a;color:white}

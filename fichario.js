@@ -18,6 +18,7 @@
          2. ESTADO DA APLICAÇÃO
          ======================================================================== */
       const defaultState = {
+        colorOrder: [],
         title: 'Meu Fichário',
         pocketW: 68, pocketH: 97, gutter: 5, useGap: true,
         viewModeChosen: false,
@@ -1974,11 +1975,77 @@ let ownershipIndex = null;
       const organizeMenu = document.getElementById('organizeMenu');
       const organizeStatus = document.getElementById('organizeStatus');
       const energyOrder = ['Fire','Fighting','Lightning','Grass','Water','Psychic','Fairy','Dragon','Darkness','Metal','Colorless'];
+      const swatches = ['#f27657','#b47752','#f0c737','#72b969','#5ea6df','#a487cb','#ed99c2','#cfad49','#52566b','#9ba9af','#eeeae2'];
+      const choices = document.getElementById('orderChoices');
+      const editor = document.getElementById('colorEditor');
+      const list = document.getElementById('colorList');
+      const title = document.getElementById('organizeTitle');
+      let sortOrder = energyOrder;
+      function showColors(open) {
+        choices.hidden = open;
+        editor.hidden = !open;
+        title.textContent = open ? 'Ordem das cores' : 'Organizar as cartas';
+        organizeStatus.textContent = '';
+        if (!open) return;
+        const saved = Array.isArray(state.colorOrder) ? state.colorOrder : [];
+        list.replaceChildren();
+        for (const type of new Set([...saved.filter(t => energyOrder.includes(t)), ...energyOrder])) {
+          const row = document.createElement('li');
+          row.dataset.type = type;
+          const name = TYPE_API_VALUES[type].label;
+          row.innerHTML = '<i aria-hidden="true"></i><span></span><button type="button" class="grip">⠿</button>';
+          row.style.setProperty('--swatch', swatches[energyOrder.indexOf(type)]);
+          row.querySelector('span').textContent = name;
+          row.lastChild.setAttribute('aria-label', 'Mover ' + name + ' com as setas para cima ou para baixo');
+          list.append(row);
+        }
+        list.querySelector('button').focus();
+      }
+      document.getElementById('chooseColors').onclick = () => showColors(true);
+      document.getElementById('cancelColors').onclick = () => {
+        showColors(false);
+        document.getElementById('chooseColors').focus();
+      };
+      organizeMenu.addEventListener('beforetoggle', event => {
+        if (event.newState === 'open' && !organizing) showColors(false);
+      });
+      list.addEventListener('keydown', event => {
+        const row = event.target.closest('li');
+        if (!row || organizing || !['ArrowUp','ArrowDown'].includes(event.key)) return;
+        event.preventDefault();
+        if (event.key === 'ArrowUp') row.previousElementSibling?.before(row);
+        else row.nextElementSibling?.after(row);
+        event.target.focus();
+      });
+      let drag = null;
+      list.addEventListener('pointerdown', event => {
+        const handle = event.target.closest('.grip');
+        if (!handle || organizing || drag || event.button !== 0) return;
+        event.preventDefault();
+        drag = {row:handle.parentNode, id:event.pointerId};
+        drag.row.classList.add('moving');
+        list.setPointerCapture(event.pointerId);
+      });
+      list.addEventListener('pointermove', event => {
+        if (!drag || event.pointerId !== drag.id) return;
+        const y = event.clientY, box = list.getBoundingClientRect();
+        if (y < box.top + 24) list.scrollTop -= 16;
+        if (y > box.bottom - 24) list.scrollTop += 16;
+        const next = [...list.children].find(row => {
+          const rect = row.getBoundingClientRect();
+          return row !== drag.row && y < rect.top + rect.height/2;
+        });
+        if ((next || null) !== drag.row.nextElementSibling) list.insertBefore(drag.row,next || null);
+      });
+      list.addEventListener('lostpointercapture', () => {
+        drag?.row.classList.remove('moving');
+        drag = null;
+      });
       function orderValue(card, mode) {
         if (mode === 'owned') return Number(card.owned === false);
         if (mode === 'date') return card.collectionRelease || null;
         if (mode === 'dex') return card.organizeDex ?? null;
-        const rank = energyOrder.indexOf(card.organizeType);
+        const rank = sortOrder.indexOf(card.organizeType);
         return rank < 0 ? null : rank;
       }
       function compareOrganized(a,b,mode) {
@@ -1992,6 +2059,7 @@ let ownershipIndex = null;
       organizeMenu.addEventListener('click', async event => {
         const mode = event.target.closest('[data-order]')?.dataset.order;
         if (!mode || organizing) return;
+        if (mode === 'type') sortOrder = Array.from(list.children, row => row.dataset.type);
         const original = state.slots.slice();
         const positions = [];
         original.slice(0,getMaxBinderSlots()).forEach((card,i) => { if (card) positions.push(i); });
@@ -2035,6 +2103,7 @@ let ownershipIndex = null;
               positions.at(-1) >= getMaxBinderSlots()) throw Error();
           const ordered = cards.slice().sort((a,b)=>compareOrganized(a,b,mode));
           positions.forEach((slot,i)=>state.slots[slot]=ordered[i]);
+          if (mode === 'type') state.colorOrder = sortOrder.slice();
           const unknown = cards.filter(card=>orderValue(card,mode)===null).length;
           ui.selectedSlotIndex = null;
           saveState();
