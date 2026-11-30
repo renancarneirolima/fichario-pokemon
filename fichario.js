@@ -33,7 +33,8 @@
         pocketFinish: 'glossy',  // 'glossy' | 'matte' | 'holo'
         spineStyle: 'rings',     // 'rings' | 'ringless'
         collectionMode: true,    // Destaca cartas marcadas como "Falta" em escala de cinza
-        showCardNames: true,     // Exibe nome e número abaixo de cada bolso
+        showCardNames: false,
+        cardLabelPreferenceSet: false,
         currentPage: 0,          // Índice base 0 da página atual
         totalPages: 4,           // Quantidade total de páginas do fichário (1 a 200)
         slots: []                // Array linear de cartas ou null (preservado mesmo ao reduzir páginas!)
@@ -102,6 +103,7 @@ function validateState(data) {
   for (const [key,min,max] of [['cols',1,6],['rows',1,6],['totalPages',1,200],['viewMode',1,2],['currentPage',0,199]]) {
     if (!Number.isInteger(result[key]) || result[key]<min || result[key]>max) throw Error('Valor inválido: '+key);
   }
+  if (!result.cardLabelPreferenceSet) result.showCardNames = false;
   if (!result.viewModeChosen) result.viewMode = 2;
   result.slots = data.slots.map(card => {
     if (card === null) return null;
@@ -2172,6 +2174,7 @@ let ownershipIndex = null;
         });
         document.getElementById('showCardNamesToggle').addEventListener('change', function (e) {
           state.showCardNames = e.target.checked;
+          state.cardLabelPreferenceSet = true;
           saveState();
           renderBinder(false);
         });

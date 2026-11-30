@@ -115,7 +115,7 @@
          PAINEL RETRÁTIL DE PERSONALIZAÇÃO COMPLETA DO FICHÁRIO
          ======================================================================== -->
     </header><dialog id="binderSettings" aria-labelledby="settingsTitle"><form method="dialog"><h2 id="settingsTitle">Ajustes do fichário</h2><button aria-label="Fechar ajustes">×</button></form>
-<div class="settings-body"><label class="binder-name-field">Nome do fichário<input id="binderTitleInput" maxlength="120" placeholder="Meu Fichário"></label><fieldset><legend>Grade da página</legend><button type="button" data-layout="2x2">2 × 2</button><button type="button" data-layout="3x3">3 × 3</button><button type="button" data-layout="3x4">3 × 4</button><button type="button" data-layout="4x3">4 × 3</button><button type="button" data-layout="4x4">4 × 4</button><button type="button" data-layout="4x5">4 × 5</button><button type="button" data-layout="5x4">5 × 4</button></fieldset><label class="binder-name-field">Quantidade de páginas<input id="totalPagesInput" type="number" min="1" max="200" step="1" required></label><fieldset class="measure"><legend>Dimensões de impressão</legend><label>Largura (mm)<input type="number" data-mm="pocketW" min="1" max="250" step="0.5"></label><label>Altura (mm)<input type="number" data-mm="pocketH" min="1" max="250" step="0.5"></label><label>Vinco (mm)<input type="number" data-mm="gutter" min="0" max="250" step="0.5"></label></fieldset></div></dialog><div hidden><div class="advanced-content border-t border-slate-800 bg-slate-900/95 backdrop-blur-xl">
+<div class="settings-body"><label class="binder-name-field">Nome do fichário<input id="binderTitleInput" maxlength="120" placeholder="Meu Fichário"></label><fieldset><legend>Grade da página</legend><button type="button" data-layout="2x2">2 × 2</button><button type="button" data-layout="3x3">3 × 3</button><button type="button" data-layout="3x4">3 × 4</button><button type="button" data-layout="4x3">4 × 3</button><button type="button" data-layout="4x4">4 × 4</button><button type="button" data-layout="4x5">4 × 5</button><button type="button" data-layout="5x4">5 × 4</button></fieldset><label class="binder-name-field">Quantidade de páginas<input id="totalPagesInput" type="number" min="1" max="200" step="1" required></label><label class="flex items-center gap-2 cursor-pointer"><input id="showCardNamesToggle" type="checkbox">Mostrar nome, coleção e número nas cartas</label><fieldset class="measure"><legend>Dimensões de impressão</legend><label>Largura (mm)<input type="number" data-mm="pocketW" min="1" max="250" step="0.5"></label><label>Altura (mm)<input type="number" data-mm="pocketH" min="1" max="250" step="0.5"></label><label>Vinco (mm)<input type="number" data-mm="gutter" min="0" max="250" step="0.5"></label></fieldset></div></dialog><div hidden><div class="advanced-content border-t border-slate-800 bg-slate-900/95 backdrop-blur-xl">
       <div class="max-w-[1920px] mx-auto px-4 sm:px-6 py-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 text-xs">
         <!-- 1. Grade de Bolsos por Página -->
         <div class="bg-slate-800/50 border border-slate-700/60 rounded-2xl p-3.5 space-y-3">
@@ -226,13 +226,6 @@
               <div class="text-[10px] text-slate-400">Deixa cartas marcadas como Falta em P&B</div>
             </div>
             <input id="collectionModeToggle" type="checkbox" checked class="w-4 h-4 accent-emerald-500 rounded cursor-pointer" />
-          </label>
-          <label class="flex items-center justify-between gap-2 bg-slate-900/75 border border-slate-700/70 rounded-xl px-3 py-2 cursor-pointer">
-            <div>
-              <div class="font-semibold text-slate-200">Mostrar Nomes nos Bolsos</div>
-              <div class="text-[10px] text-slate-400">Exibe nome + número abaixo da carta</div>
-            </div>
-            <input id="showCardNamesToggle" type="checkbox" checked class="w-4 h-4 accent-amber-400 rounded cursor-pointer" />
           </label>
         </div>
       </div>
