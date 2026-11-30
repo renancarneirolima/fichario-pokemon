@@ -1693,50 +1693,164 @@ let ownershipIndex = null;
         };
         reader.readAsText(file);
       }
-      // Exporta o documento HTML completo preservando o fichário personalizado embutido
-      async function downloadStandaloneHtml() {
-        saveState();
-        const clone = document.documentElement.cloneNode(true);
-        // Embute o estado atual do fichário no clone para que o arquivo salvo abra idêntico em qualquer PC
-        const embeddedScript = clone.querySelector('#embedded-binder-state');
-        if (embeddedScript) {
-          embeddedScript.dataset.key = crypto.randomUUID();
-          embeddedScript.textContent = JSON.stringify(state).replace(/<\/script/gi, '<\\/script');
+      // WebP is already compressed. Store each image directly in a ZIP32 archive.
+      function photoZip() {
+        const files = [], directory = [];
+        let offset = 0, centralSize = 0;
+        const crcTable = Uint32Array.from({length:256}, (_, value) => {
+          for (let bit = 0; bit < 8; bit++) value = value >>> 1 ^ (value & 1 ? 0xedb88320 : 0);
+          return value;
+        });
+        function header(size, signature) {
+          const bytes = new DataView(new ArrayBuffer(size));
+          bytes.setUint32(0, signature, true);
+          return bytes;
         }
-        // Limpa contêineres dinâmicos e estilos temporários do Tailwind CDN no clone para manter o arquivo leve e limpo
-        const dynamicIds = ['shelfItems','binderSpreadContainer', 'catalogGrid', 'toastContainer', 'themeButtonsContainer', 'pageSelectDropdown'];
-        dynamicIds.forEach((id) => {
-          const el = clone.querySelector('#' + id);
-          if (el) el.innerHTML = '';
-        });
-        ['cardInspectModal', 'customDialogModal', 'toolsDropdown'].forEach((id) => {
-          const el = clone.querySelector('#' + id);
-          if (el) el.classList.add('hidden');
-        });
-        try {
-          const source = clone.querySelector('script[src="fichario.js"]');
-          if (source) {
-            const parts = await Promise.all(['fichario.js','fichario.css','capa.js'].map(async path => {
-              const response=await fetch(path); if(!response.ok) throw Error(path); return response.text();
-            }));
-            const editor=document.createElement('script'); editor.textContent=parts[2]; clone.querySelector('script[src="capa.js"]').replaceWith(editor);
-            const script=document.createElement('script'); script.textContent=parts[0]; source.replaceWith(script);
-            const style=document.createElement('style'); style.textContent=parts[1]; clone.querySelector('link[href="fichario.css"]').replaceWith(style);
+        return {
+          async add(name, blob) {
+            const bytes = new Uint8Array(await blob.arrayBuffer());
+            let crc = 0xffffffff;
+            for (const byte of bytes) crc = crc >>> 8 ^ crcTable[(crc ^ byte) & 255];
+            crc ^= 0xffffffff;
+            const filename = new TextEncoder().encode(name);
+            const local = header(30, 0x04034b50), central = header(46, 0x02014b50);
+            central.setUint16(4, 20, true);
+            central.setUint32(42, offset, true);
+            for (const [record, shift] of [[local,0],[central,2]]) {
+              record.setUint16(4 + shift, 20, true);
+              record.setUint16(12 + shift, 33, true); // 1980-01-01, earliest ZIP date
+              record.setUint32(14 + shift, crc, true);
+              record.setUint32(18 + shift, blob.size, true);
+              record.setUint32(22 + shift, blob.size, true);
+              record.setUint16(26 + shift, filename.length, true);
+            }
+            files.push(local.buffer, filename, blob);
+            directory.push(central.buffer, filename);
+            offset += 30 + filename.length + blob.size;
+            centralSize += 46 + filename.length;
+            if (offset + centralSize > 0xffffffff) throw Error('A coleção excedeu o tamanho máximo do ZIP.');
+          },
+          finish() {
+            const end = header(22, 0x06054b50);
+            end.setUint16(8, directory.length / 2, true);
+            end.setUint16(10, directory.length / 2, true);
+            end.setUint32(12, centralSize, true);
+            end.setUint32(16, offset, true);
+            return new Blob([...files,...directory,end.buffer], {type:'application/zip'});
           }
-        } catch { showToast('Para exportar, abra a edição de arquivo único ou execute o projeto em um servidor local.', 'error'); return; }
-        const htmlContent = '<!DOCTYPE html>\n' + clone.outerHTML;
-        const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        const safeName = (state.title || 'fichario-pokemon-tcg').toLowerCase().replace(/[^a-z0-9]+/g, '-');
-        a.href = url;
-        a.download = safeName + '.html';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(url);
-        showToast('Arquivo HTML único baixado com seu fichário salvo!', 'success');
+        };
       }
+
+      function exportCardImage(card, language) {
+        return new Promise(resolve => {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          const timer = setTimeout(() => done(null), 25000);
+          function done(result) {
+            clearTimeout(timer);
+            img.onload = img.onerror = null;
+            resolve(result);
+          }
+          img.onload = () => done(img);
+          setCardImage(img, card, 'high', language, () => done(null));
+        });
+      }
+
+      async function downloadPagePhotos() {
+        const button = document.getElementById('downloadHtmlBtn');
+        if (button.disabled) return;
+        const label = button.querySelector('span');
+        const book = structuredClone(state), language = ui.lang;
+        const perPage = book.rows * book.cols, pages = book.totalPages + 1;
+        const maxSlots = perPage * book.totalPages;
+        const cards = book.slots.slice(0,maxSlots).filter(Boolean);
+        const owned = cards.filter(card => card.owned !== false).length;
+        const gap = book.useGap ? book.gutter : 0;
+        const gridW = book.cols * book.pocketW + (book.cols-1)*gap;
+        const gridH = book.rows * book.pocketH + (book.rows-1)*gap;
+        const scale = Math.min(1460/gridW, 1900/gridH);
+        const w = book.pocketW*scale, h = book.pocketH*scale;
+        const pageW = Math.ceil(gridW*scale)+48, pageH = Math.ceil(gridH*scale)+84;
+        const canvas = document.createElement('canvas');
+        canvas.width = 2*pageW+36;
+        canvas.height = 2*pageH+36;
+        let missingImages = 0;
+        button.disabled = true;
+        try {
+          const ctx = canvas.getContext('2d', {alpha:false});
+          const archive = photoZip();
+          function write(value,x,y,font,color,width) {
+            ctx.fillStyle=color; ctx.font=font; ctx.textAlign='center';
+            ctx.fillText(value,x,y,width);
+          }
+          async function drawPage(index,x,y) {
+            ctx.fillStyle = index && book.sheetBg === 'transparent' ? '#eceaf1' : '#ffffff';
+            ctx.fillRect(x,y,pageW,pageH);
+            if (index === 0) {
+              write(book.title || 'Meu fichário', x+pageW/2, y+pageH*.50,
+                'bold '+Math.round(Math.min(pageW,pageH)*.085)+'px sans-serif','#191919',pageW*.88);
+              write(maxSlots+' Bolsos   '+owned+' Tenho   '+(cards.length-owned)+' Não tenho',
+                x+pageW/2,y+pageH*.88,'600 '+Math.max(12,Math.round(Math.min(pageW,pageH)*.036))+'px sans-serif','#37323d',pageW*.9);
+            } else {
+              let next = 0;
+              async function drawPockets() {
+                while (next < perPage) {
+                  const i = next++, card = book.slots[(index-1)*perPage+i];
+                  const px = x+24+i%book.cols*(w+gap*scale);
+                  const py = y+24+Math.floor(i/book.cols)*(h+gap*scale);
+                  const img = card && await exportCardImage(card,language);
+                  ctx.save();
+                  ctx.beginPath(); ctx.roundRect(px,py,w,h,Math.min(w,h)*.05);
+                  ctx.fillStyle='#f9f7fa'; ctx.fill(); ctx.clip();
+                  if (img) {
+                    const size = Math.min(w/img.naturalWidth,h/img.naturalHeight);
+                    const iw = img.naturalWidth*size, ih = img.naturalHeight*size;
+                    if (book.collectionMode && card.owned === false) ctx.filter='grayscale(1)';
+                    ctx.drawImage(img,px+(w-iw)/2,py+(h-ih)/2,iw,ih);
+                    ctx.filter='none';
+                  } else if (card) {
+                    missingImages++;
+                    write(card.name,px+w/2,py+h/2,'bold '+Math.max(12,w*.07)+'px sans-serif','#37323d',w*.9);
+                  }
+                  if (card && book.showCardNames) {
+                    ctx.fillStyle='#191623df'; ctx.fillRect(px,py+h*.84,w,h*.16);
+                    write(card.name,px+w/2,py+h*.91,'bold '+h*.059+'px sans-serif','white',w*.95);
+                    write([card.setName,displayCardNumber(card.localId)].filter(Boolean).join(' · '),
+                      px+w/2,py+h*.975,h*.05+'px sans-serif','white',w*.95);
+                  }
+                  ctx.strokeStyle='#c8c3ce'; ctx.lineWidth=2; ctx.stroke(); ctx.restore();
+                }
+              }
+              await Promise.all(Array.from({length:Math.min(perPage,6)},drawPockets));
+            }
+            write('Página '+(index+1),x+pageW/2,y+pageH-16,'500 24px sans-serif','#655f6a',pageW*.9);
+          }
+          for (let first=0;first<pages;first+=4) {
+            const last = Math.min(first+4,pages);
+            label.textContent = 'Exportando '+(Math.floor(first/4)+1)+'/'+Math.ceil(pages/4);
+            ctx.fillStyle='#e6e3ea'; ctx.fillRect(0,0,canvas.width,canvas.height);
+            for (let page=first;page<last;page++) {
+              const slot=page-first;
+              await drawPage(page,12+(slot%2)*(pageW+12),12+Math.floor(slot/2)*(pageH+12));
+            }
+            const blob = await new Promise(resolve => canvas.toBlob(resolve,'image/webp',.96));
+            if (blob?.type !== 'image/webp') throw Error('Este navegador não conseguiu gerar imagens WebP.');
+            await archive.add('paginas-'+String(first+1).padStart(3,'0')+'-'+String(last).padStart(3,'0')+'.webp',blob);
+          }
+          const url = URL.createObjectURL(archive.finish());
+          const link = document.createElement('a');
+          link.href=url; link.download=(book.title || 'fichario').replace(/[<>:"/\\|?*]/g,'-')+'.zip';
+          document.body.append(link); link.click(); link.remove();
+          setTimeout(()=>URL.revokeObjectURL(url),60000);
+          showToast(missingImages ? 'ZIP gerado. '+missingImages+' bolso(s) com imagem indisponível exibem o nome da carta.' : 'Coleção exportada em ZIP!',missingImages ? 'info' : 'success');
+        } catch (error) {
+          showToast(error.message || 'Falha ao exportar as páginas.','error');
+        } finally {
+          canvas.width=canvas.height=1;
+          button.disabled=false; label.textContent='Exportar';
+        }
+      }
+
       /* ========================================================================
          12. MODAIS CUSTOMIZADOS E TOASTS
          ======================================================================== */
@@ -2306,7 +2420,7 @@ let ownershipIndex = null;
           });
         });
         // Botão Baixar HTML Único
-        document.getElementById('downloadHtmlBtn').addEventListener('click', downloadStandaloneHtml);
+        document.getElementById('downloadHtmlBtn').addEventListener('click', downloadPagePhotos);
         // Gaveta do Catálogo TCG
         document.getElementById('toggleCatalogBtn').addEventListener('click', function () {
           toggleCatalogDrawer();
