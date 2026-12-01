@@ -524,3 +524,24 @@ header>div:first-child{min-height:46px;padding-block:4px}
 #colorList .grip{margin-left:auto;width:44px;min-height:40px;text-align:center;touch-action:none;cursor:grab;color:#695888;font-size:20px;user-select:none}
 .colorActions{display:flex;gap:8px;margin-top:10px}
 #organizeMenu .colorActions button{text-align:center}#organizeMenu .colorActions [data-order]{background:#59499a;color:white}
+
+#binderSpreadContainer.opening-spread{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+#binderSpreadContainer.opening-spread>.cover-shell{width:auto;min-width:0;margin:0;align-self:stretch;position:relative}
+.opening-spread .cover-paper{position:absolute;inset:0;aspect-ratio:auto}
+
+.page-nav #pageLabel{font-size:inherit;font-weight:600;cursor:pointer}
+#pageOrganizer{box-sizing:border-box;position:fixed;inset:0;margin:auto;width:min(420px,94vw);max-height:86dvh;padding:18px;border:1px solid #d6d0df;border-radius:16px;background:#fff;color:#302b40}
+#pageOrganizer[open]{display:flex;flex-direction:column;gap:8px}
+#pageOrganizer::backdrop{background:#211a344d}
+#pageOrganizer h2{font-size:1.2rem;font-weight:700;margin:0}
+#pageOrganizer p,#pageOrganizer small{font-size:.83rem;color:#605a6e;margin:0}
+#pageOrganizer ol{list-style:none;overflow:auto;overscroll-behavior:contain;margin:0;padding:2px;min-height:0}
+#pageOrganizer li{display:flex;align-items:center;gap:10px;padding:4px 8px;border:1px solid #e2dfea;border-radius:8px;margin:3px 0}
+#pageOrganizer .page-position{min-width:2em;text-align:center;color:#61518c;font-variant-numeric:tabular-nums}
+.page-description{flex:1;min-width:0}.page-description strong,.page-description small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pageOrganizer button{border-radius:8px;padding:8px 12px;cursor:pointer}
+#pageOrganizer .page-grip{width:44px;height:44px;touch-action:none;user-select:none;font-size:22px;cursor:grab;background:#f3f0f7}
+#pageOrganizer li.moving{background:#eee9fa}
+#pageOrganizer .insert-before{box-shadow:0 -3px #6953a8}#pageOrganizer .insert-after{box-shadow:0 3px #6953a8}
+#pageOrganizer footer{display:flex;justify-content:flex-end;gap:8px}
+#pageOrganizer [data-save-pages]{background:#59499a;color:white}#pageOrganizer button:disabled{opacity:.5}

@@ -249,7 +249,7 @@
           <i class="fa-solid fa-sliders"></i>
           <span>Ajustes</span>
           <i id="customizeChevron" class="fa-solid fa-chevron-down text-[10px] transition-transform"></i>
-        </button></nav><main class="flex-1 min-w-0 flex flex-col"><div class="page-nav"><button id="prevPageBtn" aria-label="Página anterior">‹</button><span id="pageLabel" aria-live="polite"></span><button id="nextPageBtn">›</button></div>
+        </button></nav><main class="flex-1 min-w-0 flex flex-col"><div class="page-nav"><button id="prevPageBtn" aria-label="Página anterior">‹</button><button id="pageLabel" type="button" aria-haspopup="dialog" aria-controls="pageOrganizer" title="Organizar páginas" aria-live="polite"></button><button id="nextPageBtn">›</button></div>
 <div id="binderViewport" class="flex-1 overflow-auto p-4 sm:p-6 md:p-8 flex">
         <div class="m-auto">
           <!-- Capa Externa de Couro Sintético do Fichário -->
@@ -734,6 +734,12 @@
 <div class="picker-filters"><select id="pickerLang" aria-label="Idioma"><option value="pt">Português</option><option value="en">Inglês</option></select><select id="pickerSet" aria-label="Coleção"></select></div>
 <div id="pickerScroll"><p id="pickerHint" role="status"></p><div id="pickerGrid"></div><div id="pickerEnd"></div></div></section>
 <aside><h3 id="pickerCount"></h3><div id="pickerList"></div><label>Onde colocar<select id="pickerStart"><option value="first">Nos primeiros bolsos vazios</option><option value="page">A partir desta página</option><option value="slot">A partir do bolso selecionado</option></select></label><button id="pickerAdvanced">Catálogo avançado</button><p id="pickerMessage" role="status"></p><button id="pickerAdd"></button><button id="pickerCancel">Cancelar</button></aside></div></dialog>
+<dialog id="pageOrganizer" aria-labelledby="pageOrderTitle">
+<h2 id="pageOrderTitle">Organizar páginas</h2>
+<p>Arraste pela alça para mudar a posição de uma página inteira.</p>
+<ol aria-label="Ordem das páginas"></ol>
+<footer><button type="button" data-cancel-pages>Cancelar</button><button type="button" data-save-pages>Salvar ordem</button></footer>
+</dialog>
 <dialog id="ownershipDialog" aria-labelledby="ownershipTitle"><form method="dialog"><h2 id="ownershipTitle">Você tem essa carta?</h2><button value="owned">Tenho</button> <button value="missing">Não tenho</button> <button value="cancel" aria-label="Cancelar">×</button></form></dialog>
 <script src="capa.js"></script>
 <script src="fichario.js"></script>

@@ -462,7 +462,7 @@ let ownershipIndex = null;
         }
       }
       function spreadStart(page) {
-        return page - page % state.viewMode;
+        return state.viewMode === 2 && page > 0 ? page - (page-1)%2 : page;
       }
       function clampCurrentPage() {
         const total = getTotalPages();
@@ -540,23 +540,25 @@ let ownershipIndex = null;
         }
         // Destaca botões ativos de visualização e personalização
         syncControlButtonsUI();
-        const onCover = coverVisible && state.currentPage === 0;
-        const endPage = Math.min(totalPages, state.currentPage + state.viewMode);
-        const last = !onCover && endPage === totalPages;
+        const opening = state.currentPage === 0 && state.viewMode === 2;
+        const coverOnly = state.currentPage === 0 && state.viewMode === 1 && coverVisible;
+        const first = state.currentPage + 1;
+        const endPage = Math.min(totalPages, opening ? 1 : state.currentPage + state.viewMode);
+        const last = !coverOnly && endPage === totalPages;
         const next = document.getElementById('nextPageBtn');
-        const first = state.currentPage + 2;
-        document.getElementById('pageLabel').textContent = onCover ? 'Capa' :
-          endPage + 1 === first ? 'Página ' + first : 'Páginas ' + first + '–' + (endPage + 1);
-        document.getElementById('prevPageBtn').disabled = onCover;
+        document.getElementById('pageLabel').textContent = opening ? 'Capa e página 1' : coverOnly ? 'Capa' :
+          endPage === first ? 'Página ' + first : 'Páginas ' + first + '-' + endPage;
+        document.getElementById('prevPageBtn').disabled = opening || coverOnly;
         next.textContent = last ? '+' : '›';
         next.disabled = last && totalPages >= 200;
         next.setAttribute('aria-label', last ? 'Criar página' : 'Próxima página');
         const spread = document.getElementById('binderSpreadContainer');
         spread.innerHTML = '';
         spread.className = 'flex items-stretch justify-center relative finish-' + state.pocketFinish + (withAnimation ? ' page-animate' : '');
-        if (onCover) {
-          spread.classList.add('cover-spread');
+        if (opening || coverOnly) {
+          spread.classList.add(opening ? 'opening-spread' : 'cover-spread');
           CoverEditor.mount(spread,state,{maxSlots,ownedCards,missingCards});
+          if (opening) spread.appendChild(createBinderPageElement(0, 'right'));
           return;
         }
         if (state.viewMode === 1 || totalPages === 1) {
@@ -630,7 +632,7 @@ let ownershipIndex = null;
         const textMutedClass = state.sheetBg === 'white' ? 'text-slate-500' : 'text-slate-400/80';
         footer.className = 'mt-2.5 pt-1.5 border-t border-current/10 flex items-center justify-between text-[10px] font-medium ' + textMutedClass;
         footer.innerHTML =
-          '<span>Página ' + (pageIndex + 2) + '</span>' +
+          '<span>Página ' + (pageIndex + 1) + '</span>' +
           '<span>Bolsos #' + (startSlot + 1) + '–' + (startSlot + spp) + '</span>';
         pageEl.appendChild(footer);
         return pageEl;
@@ -838,7 +840,7 @@ let ownershipIndex = null;
         const spp = getSlotsPerPage();
         const maxSlots = getMaxBinderSlots();
         const visibleStart = state.currentPage * spp;
-        const visibleCount = state.viewMode === 2 ? spp * 2 : spp;
+        const visibleCount = state.currentPage === 0 ? spp : spp * state.viewMode;
         const visibleEnd = Math.min(visibleStart + visibleCount, maxSlots);
         // Prioriza o primeiro bolso livre na página visível atual
         for (let i = visibleStart; i < visibleEnd; i++) {
@@ -882,10 +884,7 @@ let ownershipIndex = null;
         // Navega automaticamente até a página onde a carta entrou se estiver fora de vista
         coverVisible = false;
         const targetPage = Math.floor(idx / spp);
-        const visibleEndPage = state.viewMode === 2 ? state.currentPage + 1 : state.currentPage;
-        if (targetPage < state.currentPage || targetPage > visibleEndPage) {
-          state.currentPage = state.viewMode === 2 ? Math.floor(targetPage / 2) * 2 : targetPage;
-        }
+        state.currentPage = spreadStart(targetPage);
         ui.selectedSlotIndex = null;
         ui.lastAddedSlotIndex = idx;
         saveState();
@@ -2220,7 +2219,114 @@ let ownershipIndex = null;
           controls.forEach(button => button.disabled = false);
         }
       });
+      function bindPageOrganizer() {
+        const dialog = document.getElementById('pageOrganizer');
+        const list = dialog.querySelector('ol');
+        const save = dialog.querySelector('[data-save-pages]');
+        let drag = null;
+        function refresh() {
+          let changed = false;
+          Array.from(list.children).forEach((row,i) => {
+            row.querySelector('.page-position').textContent = i+1;
+            if (Number(row.dataset.page) !== i) changed = true;
+          });
+          save.disabled = !changed;
+        }
+        function move(row, target) {
+          if (!target || row === target) return;
+          if (row.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING) target.after(row);
+          else target.before(row);
+          refresh();
+        }
+        document.getElementById('pageLabel').onclick = () => {
+          list.replaceChildren();
+          const size = getSlotsPerPage();
+          for (let page=0; page<getTotalPages(); page++) {
+            const cards = state.slots.slice(page*size,(page+1)*size).filter(Boolean);
+            const row = document.createElement('li');
+            row.dataset.page = page;
+            row.innerHTML = '<span class="page-position"></span><div class="page-description"><strong></strong><small></small></div><button type="button" class="page-grip">⠿</button>';
+            row.querySelector('strong').textContent = 'Página '+(page+1);
+            row.querySelector('small').textContent = cards.length
+              ? cards.slice(0,3).map(card=>card.name).join(' · ')+(cards.length>3?' +'+(cards.length-3):'')
+              : 'Página vazia';
+            row.querySelector('button').setAttribute('aria-label','Mover página '+(page+1)+' com as setas para cima ou para baixo');
+            list.append(row);
+          }
+          refresh();
+          dialog.showModal();
+          list.children[state.currentPage]?.scrollIntoView({block:'nearest'});
+        };
+        list.addEventListener('keydown', event => {
+          const row=event.target.closest('li');
+          if (!row || !['ArrowUp','ArrowDown'].includes(event.key)) return;
+          event.preventDefault();
+          move(row,event.key==='ArrowUp'?row.previousElementSibling:row.nextElementSibling);
+          event.target.focus();
+        });
+        function track() {
+          const box=list.getBoundingClientRect();
+          const y=drag.y;
+          const edge=Math.min(58,box.height/4);
+          if (y<box.top+edge) list.scrollTop-=Math.min(18,(box.top+edge-y)/3);
+          if (y>box.bottom-edge) list.scrollTop+=Math.min(18,(y-box.bottom+edge)/3);
+          const point=Math.max(box.top+2,Math.min(y,box.bottom-2));
+          const target=document.elementFromPoint(box.left+box.width/2,point)?.closest('li');
+          if (target && target.parentNode===list) {
+            drag.target?.classList.remove('insert-before','insert-after');
+            drag.target=target;
+            if (target!==drag.row) target.classList.add(
+              drag.row.compareDocumentPosition(target)&Node.DOCUMENT_POSITION_FOLLOWING?'insert-after':'insert-before');
+          }
+          drag.frame=requestAnimationFrame(track);
+        }
+        function stop(apply) {
+          if (!drag) return;
+          cancelAnimationFrame(drag.frame);
+          drag.row.classList.remove('moving');
+          drag.target?.classList.remove('insert-before','insert-after');
+          if (apply) move(drag.row,drag.target);
+          drag=null;
+        }
+        list.onpointerdown=event=>{
+          const grip=event.target.closest('.page-grip');
+          if (!grip || drag || event.button!==0) return;
+          event.preventDefault();
+          drag={row:grip.closest('li'),id:event.pointerId,y:event.clientY};
+          drag.row.classList.add('moving');
+          list.setPointerCapture(event.pointerId);
+          track();
+        };
+        list.onpointermove=event=>{if (drag?.id===event.pointerId) drag.y=event.clientY};
+        list.onpointerup=event=>{
+          if (drag?.id!==event.pointerId) return;
+          drag.y=event.clientY;
+          cancelAnimationFrame(drag.frame);
+          track();
+          stop(true);
+        };
+        list.onlostpointercapture=()=>stop(false);
+        dialog.onclose=()=>stop(false);
+        dialog.querySelector('[data-cancel-pages]').onclick=()=>dialog.close();
+        save.onclick=()=>{
+          const pages=Array.from(list.children,row=>Number(row.dataset.page));
+          const size=getSlotsPerPage(), slots=state.slots.slice();
+          const reorder=[];
+          for (const page of pages) {
+            for (let i=0;i<size;i++) reorder.push(slots[page*size+i] ?? null);
+          }
+          state.slots=reorder.concat(slots.slice(reorder.length));
+          if (!coverVisible || state.currentPage!==0) state.currentPage=spreadStart(pages.indexOf(state.currentPage));
+          ui.selectedSlotIndex=null;
+          ui.lastAddedSlotIndex=null;
+          saveState();
+          renderBinder(false);
+          dialog.close();
+        };
+      }
+
       function bindAllEvents() {
+        bindPageOrganizer();
         // Título editável em tempo real
         const titleInput = document.getElementById('binderTitleInput');
         titleInput.addEventListener('input', function () {
@@ -2240,7 +2346,7 @@ let ownershipIndex = null;
         document.getElementById('view2PageBtn').addEventListener('click', function () {
           state.viewModeChosen = true;
           state.viewMode = 2;
-          if (state.currentPage % 2 !== 0) state.currentPage--;
+          state.currentPage = spreadStart(state.currentPage);
           saveState();
           renderBinder(true);
         });
@@ -2352,14 +2458,15 @@ let ownershipIndex = null;
           renderBinder(false);
         });
         function turnPage(direction) {
-          if (coverVisible && state.currentPage === 0) {
+          if (state.viewMode === 1 && coverVisible && state.currentPage === 0) {
             if (direction < 0) return;
             coverVisible = false;
-          } else if (direction < 0 && state.currentPage === 0) {
+          } else if (state.viewMode === 1 && direction < 0 && state.currentPage === 0) {
             coverVisible = true;
           } else {
             coverVisible = false;
-            const target = Math.min(getTotalPages(), state.currentPage + direction * state.viewMode);
+            const step = state.currentPage === 0 ? 1 : state.viewMode;
+            const target = Math.min(getTotalPages(), state.currentPage + direction * step);
             if (target >= 200) return;
             if (target === getTotalPages()) state.totalPages++;
             state.currentPage = spreadStart(Math.max(0, target));
