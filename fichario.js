@@ -2242,15 +2242,29 @@ let ownershipIndex = null;
           list.replaceChildren();
           const size = getSlotsPerPage();
           for (let page=0; page<getTotalPages(); page++) {
-            const cards = state.slots.slice(page*size,(page+1)*size).filter(Boolean);
             const row = document.createElement('li');
             row.dataset.page = page;
-            row.innerHTML = '<span class="page-position"></span><div class="page-description"><strong></strong><small></small></div><button type="button" class="page-grip">⠿</button>';
-            row.querySelector('strong').textContent = 'Página '+(page+1);
-            row.querySelector('small').textContent = cards.length
-              ? cards.slice(0,3).map(card=>card.name).join(' · ')+(cards.length>3?' +'+(cards.length-3):'')
-              : 'Página vazia';
-            row.querySelector('button').setAttribute('aria-label','Mover página '+(page+1)+' com as setas para cima ou para baixo');
+            row.innerHTML = '<button type="button" class="page-grip"></button><span class="page-position"></span>';
+            const preview = row.firstElementChild;
+            preview.setAttribute('aria-label','Mover página '+(page+1)+' com as setas');
+            preview.style.gridTemplateColumns = 'repeat('+state.cols+',minmax(0,1fr))';
+            for (let i=0;i<size;i++) {
+              const pocket=document.createElement('span');
+              pocket.className='mini-pocket';
+              pocket.style.aspectRatio=state.pocketW+' / '+state.pocketH;
+              const card=state.slots[page*size+i];
+              if (card) {
+                const image=new Image();
+                image.loading='lazy';
+                image.decoding='async';
+                image.draggable=false;
+                image.title=card.name;
+                if (state.collectionMode && card.owned===false) image.style.filter='grayscale(1)';
+                setCardImage(image,card,'low');
+                pocket.append(image);
+              }
+              preview.append(pocket);
+            }
             list.append(row);
           }
           refresh();
@@ -2259,9 +2273,11 @@ let ownershipIndex = null;
         };
         list.addEventListener('keydown', event => {
           const row=event.target.closest('li');
-          if (!row || !['ArrowUp','ArrowDown'].includes(event.key)) return;
+          if (!row || !['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)) return;
           event.preventDefault();
-          move(row,event.key==='ArrowUp'?row.previousElementSibling:row.nextElementSibling);
+          const columns=getComputedStyle(list).gridTemplateColumns.split(' ').length;
+          const delta={ArrowLeft:-1,ArrowRight:1,ArrowUp:-columns,ArrowDown:columns}[event.key];
+          move(row,list.children[Array.from(list.children).indexOf(row)+delta]);
           event.target.focus();
         });
         function track() {
@@ -2271,7 +2287,7 @@ let ownershipIndex = null;
           if (y<box.top+edge) list.scrollTop-=Math.min(18,(box.top+edge-y)/3);
           if (y>box.bottom-edge) list.scrollTop+=Math.min(18,(y-box.bottom+edge)/3);
           const point=Math.max(box.top+2,Math.min(y,box.bottom-2));
-          const target=document.elementFromPoint(box.left+box.width/2,point)?.closest('li');
+          const target=document.elementFromPoint(drag.x,point)?.closest('li');
           if (target && target.parentNode===list) {
             drag.target?.classList.remove('insert-before','insert-after');
             drag.target=target;
@@ -2292,20 +2308,20 @@ let ownershipIndex = null;
           const grip=event.target.closest('.page-grip');
           if (!grip || drag || event.button!==0) return;
           event.preventDefault();
-          drag={row:grip.closest('li'),id:event.pointerId,y:event.clientY};
+          drag={row:grip.closest('li'),id:event.pointerId,x:event.clientX,y:event.clientY};
           drag.row.classList.add('moving');
           list.setPointerCapture(event.pointerId);
           track();
         };
-        list.onpointermove=event=>{if (drag?.id===event.pointerId) drag.y=event.clientY};
-        list.onpointerup=event=>{
+        window.addEventListener('pointermove',event=>{if (drag?.id===event.pointerId) {drag.x=event.clientX;drag.y=event.clientY}});
+        window.addEventListener('pointerup',event=>{
           if (drag?.id!==event.pointerId) return;
-          drag.y=event.clientY;
+          drag.x=event.clientX; drag.y=event.clientY;
           cancelAnimationFrame(drag.frame);
           track();
           stop(true);
-        };
-        list.onlostpointercapture=()=>stop(false);
+        });
+        window.addEventListener('pointercancel',event=>{if (drag?.id===event.pointerId) stop(false)});
         dialog.onclose=()=>stop(false);
         dialog.querySelector('[data-cancel-pages]').onclick=()=>dialog.close();
         save.onclick=()=>{
