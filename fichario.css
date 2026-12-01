@@ -474,7 +474,7 @@ header>div:first-child{min-height:46px;padding-block:4px}
 .cover-spread .cover-paper{aspect-ratio:10/13}
 .page-nav{flex:none}
 @media screen and (max-width:767px){
-  .page-nav{padding-bottom:max(6px,env(safe-area-inset-bottom))}
+  .studio-workspace>main>.page-nav{position:fixed;left:0;right:0;bottom:0;z-index:3;box-sizing:border-box;min-height:56px;padding-bottom:max(6px,env(safe-area-inset-bottom));justify-content:center}.studio-workspace{padding-bottom:calc(56px + env(safe-area-inset-bottom))}
   .page-nav button{min-width:44px;min-height:44px;touch-action:manipulation}
   #binderViewport>.m-auto{width:100%;min-width:0}
   #binderOuterCover{zoom:1}

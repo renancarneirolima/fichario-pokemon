@@ -1761,10 +1761,7 @@ let ownershipIndex = null;
         if (button.disabled) return;
         const label = button.querySelector('span');
         const book = structuredClone(state), language = ui.lang;
-        const perPage = book.rows * book.cols, pages = book.totalPages + 1;
-        const maxSlots = perPage * book.totalPages;
-        const cards = book.slots.slice(0,maxSlots).filter(Boolean);
-        const owned = cards.filter(card => card.owned !== false).length;
+        const perPage = book.rows * book.cols, pages = book.totalPages;
         const gap = book.useGap ? book.gutter : 0;
         const gridW = book.cols * book.pocketW + (book.cols-1)*gap;
         const gridH = book.rows * book.pocketH + (book.rows-1)*gap;
@@ -1784,45 +1781,38 @@ let ownershipIndex = null;
             ctx.fillText(value,x,y,width);
           }
           async function drawPage(index,x,y) {
-            ctx.fillStyle = index && book.sheetBg === 'transparent' ? '#eceaf1' : '#ffffff';
+            ctx.fillStyle = book.sheetBg === 'transparent' ? '#eceaf1' : '#ffffff';
             ctx.fillRect(x,y,pageW,pageH);
-            if (index === 0) {
-              write(book.title || 'Meu fichário', x+pageW/2, y+pageH*.50,
-                'bold '+Math.round(Math.min(pageW,pageH)*.085)+'px sans-serif','#191919',pageW*.88);
-              write(maxSlots+' Bolsos   '+owned+' Tenho   '+(cards.length-owned)+' Não tenho',
-                x+pageW/2,y+pageH*.88,'600 '+Math.max(12,Math.round(Math.min(pageW,pageH)*.036))+'px sans-serif','#37323d',pageW*.9);
-            } else {
-              let next = 0;
-              async function drawPockets() {
-                while (next < perPage) {
-                  const i = next++, card = book.slots[(index-1)*perPage+i];
-                  const px = x+24+i%book.cols*(w+gap*scale);
-                  const py = y+24+Math.floor(i/book.cols)*(h+gap*scale);
-                  const img = card && await exportCardImage(card,language);
-                  ctx.save();
-                  ctx.beginPath(); ctx.roundRect(px,py,w,h,Math.min(w,h)*.05);
-                  ctx.fillStyle='#f9f7fa'; ctx.fill(); ctx.clip();
-                  if (img) {
-                    const size = Math.min(w/img.naturalWidth,h/img.naturalHeight);
-                    const iw = img.naturalWidth*size, ih = img.naturalHeight*size;
-                    if (book.collectionMode && card.owned === false) ctx.filter='grayscale(1)';
-                    ctx.drawImage(img,px+(w-iw)/2,py+(h-ih)/2,iw,ih);
-                    ctx.filter='none';
-                  } else if (card) {
-                    missingImages++;
-                    write(card.name,px+w/2,py+h/2,'bold '+Math.max(12,w*.07)+'px sans-serif','#37323d',w*.9);
-                  }
-                  if (card && book.showCardNames) {
-                    ctx.fillStyle='#191623df'; ctx.fillRect(px,py+h*.84,w,h*.16);
-                    write(card.name,px+w/2,py+h*.91,'bold '+h*.059+'px sans-serif','white',w*.95);
-                    write([card.setName,displayCardNumber(card.localId)].filter(Boolean).join(' · '),
-                      px+w/2,py+h*.975,h*.05+'px sans-serif','white',w*.95);
-                  }
-                  ctx.strokeStyle='#c8c3ce'; ctx.lineWidth=2; ctx.stroke(); ctx.restore();
+            let next = 0;
+            async function drawPockets() {
+              while (next < perPage) {
+                const i = next++, card = book.slots[index*perPage+i];
+                const px = x+24+i%book.cols*(w+gap*scale);
+                const py = y+24+Math.floor(i/book.cols)*(h+gap*scale);
+                const img = card && await exportCardImage(card,language);
+                ctx.save();
+                ctx.beginPath(); ctx.roundRect(px,py,w,h,Math.min(w,h)*.05);
+                ctx.fillStyle='#f9f7fa'; ctx.fill(); ctx.clip();
+                if (img) {
+                  const size = Math.min(w/img.naturalWidth,h/img.naturalHeight);
+                  const iw = img.naturalWidth*size, ih = img.naturalHeight*size;
+                  if (book.collectionMode && card.owned === false) ctx.filter='grayscale(1)';
+                  ctx.drawImage(img,px+(w-iw)/2,py+(h-ih)/2,iw,ih);
+                  ctx.filter='none';
+                } else if (card) {
+                  missingImages++;
+                  write(card.name,px+w/2,py+h/2,'bold '+Math.max(12,w*.07)+'px sans-serif','#37323d',w*.9);
                 }
+                if (card && book.showCardNames) {
+                  ctx.fillStyle='#191623df'; ctx.fillRect(px,py+h*.84,w,h*.16);
+                  write(card.name,px+w/2,py+h*.91,'bold '+h*.059+'px sans-serif','white',w*.95);
+                  write([card.setName,displayCardNumber(card.localId)].filter(Boolean).join(' · '),
+                    px+w/2,py+h*.975,h*.05+'px sans-serif','white',w*.95);
+                }
+                ctx.strokeStyle='#c8c3ce'; ctx.lineWidth=2; ctx.stroke(); ctx.restore();
               }
-              await Promise.all(Array.from({length:Math.min(perPage,6)},drawPockets));
             }
+            await Promise.all(Array.from({length:Math.min(perPage,6)},drawPockets));
             write('Página '+(index+1),x+pageW/2,y+pageH-16,'500 24px sans-serif','#655f6a',pageW*.9);
           }
           for (let first=0;first<pages;first+=4) {
@@ -1833,9 +1823,9 @@ let ownershipIndex = null;
               const slot=page-first;
               await drawPage(page,12+(slot%2)*(pageW+12),12+Math.floor(slot/2)*(pageH+12));
             }
-            const blob = await new Promise(resolve => canvas.toBlob(resolve,'image/webp',.96));
-            if (blob?.type !== 'image/webp') throw Error('Este navegador não conseguiu gerar imagens WebP.');
-            await archive.add('paginas-'+String(first+1).padStart(3,'0')+'-'+String(last).padStart(3,'0')+'.webp',blob);
+            const blob = await new Promise(resolve => canvas.toBlob(resolve,'image/png'));
+            if (blob?.type !== 'image/png') throw Error('Este navegador não conseguiu gerar imagens PNG.');
+            await archive.add('paginas-'+String(first+1).padStart(3,'0')+'-'+String(last).padStart(3,'0')+'.png',blob);
           }
           const url = URL.createObjectURL(archive.finish());
           const link = document.createElement('a');
