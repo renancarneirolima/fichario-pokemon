@@ -72,7 +72,7 @@
         Fire:      { pt: 'Fogo',       en: 'Fire',      label: 'Fogo' },
         Water:     { pt: 'Água',       en: 'Water',     label: 'Água' },
         Grass:     { pt: 'Planta',     en: 'Grass',     label: 'Planta' },
-        Lightning: { pt: 'Raios',      en: 'Lightning', label: 'Raios' },
+        Lightning: { pt: 'Elétrico',      en: 'Lightning', label: 'Elétrico' },
         Psychic:   { pt: 'Psíquico',   en: 'Psychic',   label: 'Psíquico' },
         Fighting:  { pt: 'Luta',       en: 'Fighting',  label: 'Lutador' },
         Darkness:  { pt: 'Escuridão',  en: 'Darkness',  label: 'Escuridão' },
