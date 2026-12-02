@@ -650,9 +650,10 @@ let ownershipIndex = null;
           (ui.lastAddedSlotIndex === slotIndex ? ' slot-just-added' : '');
         pocket.dataset.slotIndex = String(slotIndex);
         if (card) {
-          pocket.draggable = true;
+          pocket.style.touchAction = 'none';
           const isMissing = state.collectionMode && card.owned === false;
           const img = document.createElement('img');
+          img.draggable = false;
           setCardImage(img, card, 'low');
           img.loading = 'lazy';
           img.className = 'w-[95%] h-[95%] object-contain rounded-[6px] pointer-events-none select-none transition-transform duration-200 group-hover:scale-[1.03]' +
@@ -706,18 +707,6 @@ let ownershipIndex = null;
           // Clique abre Modal 3D em Alta Definição
           pocket.addEventListener('click', function () {
             openInspectModal(slotIndex);
-          });
-          // Eventos de Drag para reordenar entre bolsos
-          pocket.addEventListener('dragstart', function (e) {
-            ui.dragPayload = { source: 'binder', card: card, fromSlotIndex: slotIndex };
-            e.dataTransfer.effectAllowed = 'move';
-            try { e.dataTransfer.setData('text/plain', String(slotIndex)); } catch (_) {}
-            setTimeout(() => pocket.classList.add('opacity-50'), 0);
-          });
-          pocket.addEventListener('dragend', function () {
-            pocket.classList.remove('opacity-50');
-            ui.dragPayload = null;
-            clearPageTurnTimer();
           });
         } else {
           // Bolso Vazio
@@ -918,6 +907,96 @@ let ownershipIndex = null;
           renderBinder(false);
         }
         ui.dragPayload = null;
+      }
+      function bindCardDragging(turnPage) {
+        const viewport = document.getElementById('binderViewport');
+        const spread = document.getElementById('binderSpreadContainer');
+        let drag = null;
+        let timer = null;
+        let direction = 0;
+        let highlighted = null;
+
+        function setDirection(next) {
+          if (next === direction) return;
+          clearInterval(timer);
+          direction = next;
+          if (!next) return;
+          timer = setInterval(() => {
+            const last = spreadStart(getTotalPages() - 1);
+            if (next < 0 ? state.currentPage === 0 : state.currentPage >= last) {
+              setDirection(0);
+              return;
+            }
+            turnPage(next);
+            updateTarget();
+          }, 1000);
+        }
+
+        function updateTarget() {
+          const hit = document.elementFromPoint(drag.x, drag.y);
+          const target = hit && viewport.contains(hit) && hit.closest('.binder-pocket');
+          if (highlighted) highlighted.classList.remove('drag-over');
+          highlighted = target || null;
+          if (highlighted) highlighted.classList.add('drag-over');
+          let next = 0;
+          if (!target && hit && viewport.contains(hit)) {
+            const pages = spread.children;
+            if (pages.length && drag.x < pages[0].getBoundingClientRect().left) next = -1;
+            if (pages.length && drag.x > pages[pages.length - 1].getBoundingClientRect().right) next = 1;
+          }
+          setDirection(next);
+        }
+
+        function finish() {
+          if (!drag) return;
+          setDirection(0);
+          highlighted?.classList.remove('drag-over');
+          highlighted = null;
+          drag.ghost?.remove();
+          drag.pocket.classList.remove('opacity-50');
+          const id = drag.id;
+          drag = null;
+          if (viewport.hasPointerCapture(id)) viewport.releasePointerCapture(id);
+        }
+
+        viewport.addEventListener('pointerdown', event => {
+          const pocket = event.target.closest('.binder-pocket.has-card');
+          if (drag || !event.isPrimary || event.button !== 0 || !pocket || event.target.closest('button')) return;
+          drag = {id: event.pointerId, pocket, x: event.clientX, y: event.clientY, ghost: null};
+        });
+        window.addEventListener('pointermove', event => {
+          if (!drag || event.pointerId !== drag.id) return;
+          if (!drag.ghost) {
+            if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 6) return;
+            viewport.setPointerCapture(drag.id);
+            const ghost = drag.pocket.querySelector('img').cloneNode();
+            ghost.removeAttribute('class');
+            ghost.style.cssText = 'position:fixed;z-index:9999;pointer-events:none;width:72px;height:auto;opacity:.85;transform:translate(-50%,-50%)';
+            document.body.appendChild(ghost);
+            drag.ghost = ghost;
+            drag.pocket.classList.add('opacity-50');
+          }
+          drag.x = event.clientX;
+          drag.y = event.clientY;
+          drag.ghost.style.left = drag.x + 'px';
+          drag.ghost.style.top = drag.y + 'px';
+          updateTarget();
+        });
+        window.addEventListener('pointerup', event => {
+          if (!drag || event.pointerId !== drag.id) return;
+          const from = Number(drag.pocket.dataset.slotIndex);
+          const hit = drag.ghost && document.elementFromPoint(event.clientX, event.clientY);
+          const target = hit && viewport.contains(hit) && hit.closest('.binder-pocket');
+          finish();
+          if (target && Number(target.dataset.slotIndex) !== from) {
+            ui.dragPayload = {source: 'binder', fromSlotIndex: from};
+            handleDropOnSlot(Number(target.dataset.slotIndex));
+          }
+        });
+        window.addEventListener('pointercancel', event => { if (drag?.id === event.pointerId) finish(); });
+        viewport.addEventListener('lostpointercapture', event => { if (event.target === viewport && drag?.id === event.pointerId) finish(); });
+        window.addEventListener('blur', finish);
+        window.addEventListener('keydown', event => { if (event.key === 'Escape') finish(); });
       }
       function clearPageTurnTimer() {
         if (ui.pageTurnTimer) {
@@ -2491,6 +2570,7 @@ let ownershipIndex = null;
           saveState();
           renderBinder(true);
         }
+        bindCardDragging(turnPage);
         document.getElementById('prevPageBtn').onclick = () => turnPage(-1);
         document.getElementById('nextPageBtn').onclick = () => turnPage(1);
         // Menu de Ferramentas (JSON / Marcar Todas / Limpar)
