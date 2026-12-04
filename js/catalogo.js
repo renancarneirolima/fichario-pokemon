@@ -1,3 +1,4 @@
+import { compareCardNumbers } from './logica.js';
 import {
   getCardBinderOwnershipStatus,
   ui,
@@ -218,15 +219,6 @@ export async function fetchCatalogUrl(url) {
   const timer = setTimeout(() => controller.abort(), 9000);
   try { return await fetch(url, {signal:controller.signal}); }
   finally { clearTimeout(timer); }
-}
-const numericOrder = new Intl.Collator('pt-BR', {numeric:true, sensitivity:'base'});
-function compareCardNumbers(a,b) {
-  const rank = value => /^\d/.test(value) ? 0 : /^[a-z]/i.test(value) ? 1 : 2;
-  return rank(a.localId) - rank(b.localId)
-    || numericOrder.compare(a.localId,b.localId)
-    || numericOrder.compare(a.name,b.name)
-    || numericOrder.compare(a.setName,b.setName)
-    || numericOrder.compare(a.id,b.id);
 }
 export const localSets = {};
 export const localCards = {};
