@@ -548,3 +548,47 @@ header>div:first-child{min-height:46px;padding-block:4px}
 @media(max-width:540px){#pageOrganizer{padding:12px}#pageOrganizer ol{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}}
 #pageOrganizer footer{display:flex;justify-content:flex-end;gap:8px}
 #pageOrganizer [data-save-pages]{background:#59499a;color:white}#pageOrganizer button:disabled{opacity:.5}
+
+/* Aparência do aplicativo, compartilhada por todos os fichários. */
+.appearance-option {
+  display: inline-flex;
+  align-items: center;
+  gap: .55rem;
+  min-height: 44px;
+  cursor: pointer;
+}
+.appearance-option input { width: 1.1rem; height: 1.1rem; accent-color: #7964bb; }
+@media screen {
+  html[data-appearance="dark"] {
+    color-scheme: dark;
+    --desk: #171622;
+    --print: #f1eef8;
+    --line: #494456;
+    --accent: #6652a5;
+    --surface: #22202c;
+    --control: #302d3c;
+    --muted: #cdc6d9;
+  }
+  [data-appearance="dark"] :is(header, main > .page-nav, #catalogDrawer, #customizePanel, #toolsDropdown, #catalogFilterPopover) {
+    background: var(--surface) !important;
+  }
+  [data-appearance="dark"] :is(header, #catalogDrawer, main > .page-nav) :is([class*="bg-slate-"], [class*="bg-amber-"], [class*="bg-emerald-"]),
+  [data-appearance="dark"] #catalogGrid > div { background-color: var(--control) !important; }
+  [data-appearance="dark"] :is(header, #catalogDrawer, main > .page-nav) :is([class*="text-slate-"], [class*="text-amber-"], [class*="text-sky-"], [class*="text-emerald-"], .text-white) {
+    color: var(--print) !important;
+  }
+  [data-appearance="dark"] :is(.studio-rail, #binderSettings, #picker, #ownershipDialog, #organizeMenu, #binderShelf[open], #shelfItems article, #createTile #newBinder, .binder-actions > div) {
+    background: var(--surface);
+    border-color: var(--line);
+    color: var(--print);
+  }
+  [data-appearance="dark"] :is(.studio-rail button:hover, .page-nav button, #binderSettings form, .settings-body input:not([type="checkbox"]), .settings-body fieldset button:not([aria-pressed="true"]), #picker aside, #picker input, #picker select, #picker button:not(#pickerAdd), #ownershipDialog button, #colorList li, #organizeMenu button:hover, #organizeMenu button:focus-visible, #shelfClose, #shelfSearch, #shelfItems input, #shelfItems article > button:first-child, #shelfItems .binder-actions button, .binder-actions summary:hover) {
+    background: var(--control);
+    color: var(--print);
+    border-color: var(--line);
+  }
+  [data-appearance="dark"] :is(#pickerHint, #pickerMessage, #picker header small, #organizeMenu small, #colorEditor p, #colorList .grip, #shelfCount, .collection-summary, #shelfItems small, .binder-actions summary) { color: var(--muted); }
+  [data-appearance="dark"] #binderSpreadContainer > .sheet-black { background: #272531; }
+  [data-appearance="dark"] #binderSpreadContainer > .sheet-black .binder-pocket { background: #201e29; border-color: #635e73; }
+  [data-appearance="dark"] #colorList li.moving { background: #483c61; }
+}
