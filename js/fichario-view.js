@@ -1,3 +1,4 @@
+import { findNextEmptySlotIndex as findEmptySlot } from './logica.js';
 import {
   clampCurrentPage,
   getMaxBinderSlots,
@@ -373,27 +374,7 @@ export function normalizeCatalogCardForBinder(rawCard, ownedDefault) {
   };
 }
 export function findNextEmptySlotIndex() {
-  // Se o usuário selecionou um bolso específico, usa ele
-  if (ui.selectedSlotIndex !== null) {
-    if (!state.slots[ui.selectedSlotIndex] && ui.selectedSlotIndex < getMaxBinderSlots()) return ui.selectedSlotIndex;
-  }
-  const spp = getSlotsPerPage();
-  const maxSlots = getMaxBinderSlots();
-  const visibleStart = state.currentPage * spp;
-  const visibleCount = state.currentPage === 0 ? spp : spp * state.viewMode;
-  const visibleEnd = Math.min(visibleStart + visibleCount, maxSlots);
-  // Prioriza o primeiro bolso livre na página visível atual
-  for (let i = visibleStart; i < visibleEnd; i++) {
-    if (!state.slots[i]) return i;
-  }
-  // Procura o primeiro bolso livre dentro do limite total de páginas do fichário
-  for (let i = 0; i < maxSlots; i++) {
-    if (!state.slots[i]) return i;
-  }
-  // Se todas as páginas estiverem 100% cheias, retorna o próximo índice para auto-expansão
-  let next = maxSlots;
-  while (next < 200*spp && state.slots[next]) next++;
-  return next;
+  return findEmptySlot(state, ui.selectedSlotIndex);
 }
 
 export function placeCard(rawCard, idx, owned) {

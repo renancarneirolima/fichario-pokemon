@@ -1,6 +1,9 @@
 import {
-  CoverEditor,
-} from '../capa.js';
+  defaultState, validateState, buildOwnershipIndex,
+  getTotalPages as countPages, getSlotsPerPage as countSlots,
+  getCardBinderOwnershipStatus as lookupOwnership,
+} from './logica.js';
+export { defaultState, validateState };
 
 const STORAGE_KEY = 'pokebinder_tcg_studio_v1';
 
@@ -16,29 +19,6 @@ export const BINDER_THEMES = [
 /* ========================================================================
    2. ESTADO DA APLICAÇÃO
    ======================================================================== */
-export const defaultState = {
-  colorOrder: [],
-  title: 'Meu Fichário',
-  pocketW: 68, pocketH: 97, gutter: 5, useGap: true,
-  viewModeChosen: false,
-  viewMode: 2,             // 1 = 1 Página, 2 = Fichário Aberto (2 Páginas)
-  cols: 3,                 // Colunas por página (1 a 6)
-  rows: 3,                 // Linhas por página (1 a 6)
-  themeId: 'charizard',
-  binderColor: '#b91c1c',
-  binderAccent: '#f97316',
-  binderStitch: 'rgba(254, 215, 170, 0.48)',
-  themeIcon: '🔥',
-  sheetBg: 'black',        // 'black' | 'white' | 'transparent'
-  pocketFinish: 'glossy',  // 'glossy' | 'matte' | 'holo'
-  spineStyle: 'rings',     // 'rings' | 'ringless'
-  collectionMode: true,    // Destaca cartas marcadas como "Falta" em escala de cinza
-  showCardNames: false,
-  cardLabelPreferenceSet: false,
-  currentPage: 0,          // Índice base 0 da página atual
-  totalPages: 4,           // Quantidade total de páginas do fichário (1 a 200)
-  slots: []                // Array linear de cartas ou null (preservado mesmo ao reduzir páginas!)
-};
 export const state = JSON.parse(JSON.stringify(defaultState));
 // Estado efêmero de UI e Catálogo
 export const ui = {
@@ -68,35 +48,6 @@ export const ui = {
   dialogCallback: null
 };
 
-export function validateState(data) {
-  if (!data || !Array.isArray(data.slots) || data.slots.length > 7200) throw Error('Coleção inválida');
-  const result = {...defaultState};
-  for (const key of Object.keys(defaultState)) {
-    if (key === 'slots' || !(key in data)) continue;
-    if (typeof data[key] !== typeof defaultState[key]) throw Error('Campo inválido: ' + key);
-    result[key] = data[key];
-  }
-  result.totalPages = data.totalPages ?? data.minPages ?? defaultState.totalPages;
-  for (const [key,min,max] of [['cols',1,6],['rows',1,6],['totalPages',1,200],['viewMode',1,2],['currentPage',0,199]]) {
-    if (!Number.isInteger(result[key]) || result[key]<min || result[key]>max) throw Error('Valor inválido: '+key);
-  }
-  if (!result.cardLabelPreferenceSet) result.showCardNames = false;
-  if (!result.viewModeChosen) result.viewMode = 2;
-  result.slots = data.slots.map(card => {
-    if (card === null) return null;
-    if (!card || typeof card.name !== 'string') throw Error('Carta inválida');
-    for (const key of ['id','image','setId','setName','directImageSmall','directImageLarge','variant','condition']) {
-      if (card[key] != null && typeof card[key] !== 'string') throw Error('Carta inválida');
-    }
-    if (card.owned != null && typeof card.owned !== 'boolean') throw Error('Status inválido');
-    return {...card};
-  });
-  for (const key of ['pocketW','pocketH','gutter']) {
-    if (!Number.isFinite(result[key]) || result[key] < (key==='gutter'?0:1) || result[key]>250) throw Error('Dimensões inválidas');
-  }
-  result.cover = CoverEditor.validate(data.cover);
-  return result;
-}
 const embeddedNode = document.getElementById('embedded-binder-state');
 export const baseKey = STORAGE_KEY + (embeddedNode.dataset.key ? ':' + embeddedNode.dataset.key : '');
 export const shelfPrefix = baseKey + ':binder:';
@@ -139,10 +90,10 @@ export function saveState() {
 }
 
 export function getSlotsPerPage() {
-  return Math.max(1, Number(state.cols) * Number(state.rows));
+  return countSlots(state);
 }
 export function getTotalPages() {
-  return Math.min(200, Math.max(1, Number(state.totalPages) || 1));
+  return countPages(state);
 }
 export function getMaxBinderSlots() {
   return getTotalPages() * getSlotsPerPage();
@@ -161,12 +112,6 @@ export function clampCurrentPage() {
 
 // Verifica se uma carta está no fichário como "Tenho" ou "Falta"
 export function getCardBinderOwnershipStatus(card) {
-  const key = c => c.id || [c.setId,c.name,c.localId].join('|');
-  if (!ownershipIndex) {
-    ownershipIndex = new Map();
-    for (const slot of state.slots.slice(0,getMaxBinderSlots())) {
-      if (slot && ownershipIndex.get(key(slot)) !== 'owned') ownershipIndex.set(key(slot),slot.owned === false ? 'missing':'owned');
-    }
-  }
-  return ownershipIndex.get(key(card)) || 'none';
+  ownershipIndex ??= buildOwnershipIndex(state);
+  return lookupOwnership(card, ownershipIndex);
 }
