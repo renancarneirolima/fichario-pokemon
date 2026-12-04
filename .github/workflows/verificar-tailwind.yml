@@ -1,0 +1,29 @@
+name: Verificar CSS do fichário
+on:
+  push:
+    branches: [verificar-tailwind-build]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 build.py
+      - name: Conferir CSS e HTML portátil
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import base64
+          css = Path("tailwind.min.css").read_bytes()
+          html = Path("Fichario-Pokemon.html").read_text()
+          assert css.decode() in html
+          assert 'cdn.tailwindcss.com' not in html
+          for selector in [b'.flex{', b'.lg\\:hidden', b'.group-hover\\:opacity-100', b'.max-w-\\[1920px\\]']:
+              assert selector in css, selector
+          encoded = base64.b64encode(css).decode()
+          for i in range(0, len(encoded), 1600):
+              print("CSS_CHUNK", encoded[i:i+1600])
+          PY
