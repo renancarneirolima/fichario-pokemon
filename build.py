@@ -3,6 +3,8 @@ import argparse
 import base64
 import json
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 root = Path(__file__).resolve().parent
@@ -25,6 +27,17 @@ if args.catalog_source:
     (data_dir / "front-images.json").write_bytes(
         (json.dumps(images, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
     )
+
+# Compile the utilities used by the HTML and the JavaScript-rendered controls.
+npx = shutil.which("npx")
+if not npx:
+    parser.exit(1, "Instale Node.js e npm para compilar o Tailwind CSS.\n")
+subprocess.run(
+    [npx, "--yes", "--package=tailwindcss@3.4.17", "--", "tailwindcss",
+     "--config", "tailwind.config.cjs", "--input", "tailwind.input.css",
+     "--output", "tailwind.min.css", "--minify"],
+    cwd=root, check=True,
+)
 
 entry = "fichario.js"
 html = (root / "index.html").read_text(encoding="utf-8")
@@ -56,7 +69,9 @@ for name in ("cards", "front-images"):
 html = html.replace("</body>", "\n".join(resources) + "\n</body>")
 entry_name = embed(root / entry)
 css = (root / "fichario.css").read_text(encoding="utf-8")
+tailwind = (root / "tailwind.min.css").read_text(encoding="utf-8")
 for marker, replacement in [
+    ('<link rel="stylesheet" href="tailwind.min.css">', f"<style>{tailwind}</style>"),
     ('<link rel="stylesheet" href="fichario.css">', f"<style>{css}</style>"),
     (f'<script type="module" src="{entry}"></script>',
      '<script type="importmap">' + json.dumps({"imports": modules}) + '</script>\n'
