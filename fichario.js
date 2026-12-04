@@ -5,6 +5,38 @@
          1. TEMAS OFICIAIS E CONSTANTES
          ======================================================================== */
       const STORAGE_KEY = 'pokebinder_tcg_studio_v1';
+      const appearanceKey = 'pokebinder_appearance';
+      const root = document.documentElement;
+      const appearanceControls = [];
+
+      function applyAppearance(value) {
+        root.dataset.appearance = value === 'dark' ? 'dark' : 'light';
+        for (const control of appearanceControls) {
+          control.checked = root.dataset.appearance === 'dark';
+        }
+      }
+
+      function addAppearanceControl(container) {
+        const label = document.createElement('label');
+        label.className = 'appearance-option';
+        const control = document.createElement('input');
+        control.type = 'checkbox';
+        control.checked = root.dataset.appearance === 'dark';
+        control.addEventListener('change', () => {
+          applyAppearance(control.checked ? 'dark' : 'light');
+          try { localStorage.setItem(appearanceKey, root.dataset.appearance); } catch {}
+        });
+        appearanceControls.push(control);
+        label.append(control, 'Modo escuro');
+        container.append(label);
+      }
+
+      try { applyAppearance(localStorage.getItem(appearanceKey)); } catch { applyAppearance('light'); }
+      addAppearanceControl(document.querySelector('#binderSettings .settings-body'));
+      addAppearanceControl(document.querySelector('#binderShelf .shelf-header'));
+      window.addEventListener('storage', event => {
+        if (event.key === appearanceKey || event.key === null) applyAppearance(event.newValue);
+      });
       const BINDER_THEMES = [
         { id: 'charizard', name: 'Charizard', icon: '🔥', color: '#b91c1c', accent: '#f97316', stitch: 'rgba(254, 215, 170, 0.48)' },
         { id: 'pikachu',   name: 'Pikachu',   icon: '⚡', color: '#ca8a04', accent: '#fde047', stitch: 'rgba(254, 249, 195, 0.55)' },
