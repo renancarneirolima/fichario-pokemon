@@ -1,10 +1,31 @@
 """Generate the standalone edition from the adjacent sources using Python 3."""
+import argparse
 import base64
 import json
 import re
 from pathlib import Path
 
 root = Path(__file__).resolve().parent
+# Import a new snapshot with: python build.py --catalog-source snapshot.json
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--catalog-source", type=Path, help="Snapshot with cards, sets and frontImages")
+args = parser.parse_args()
+data_dir = root / "data"
+if args.catalog_source:
+    snapshot = json.loads(args.catalog_source.read_text(encoding="utf-8"))
+    rows = snapshot["cards"]
+    sets = snapshot["sets"]
+    images = snapshot["frontImages"]
+    compact = lambda row: json.dumps(row, ensure_ascii=False, separators=(",", ":"))
+    sets_json = json.dumps(sets, ensure_ascii=False, indent=2).replace("\n", "\n  ")
+    cards_json = ('{\n  "cards": [\n' + ",\n".join("    " + compact(row) for row in rows)
+                  + '\n  ],\n  "sets": ' + sets_json + '\n}\n')
+    data_dir.mkdir(exist_ok=True)
+    (data_dir / "cards.json").write_bytes(cards_json.encode("utf-8"))
+    (data_dir / "front-images.json").write_bytes(
+        (json.dumps(images, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    )
+
 entry = "fichario.js"
 html = (root / "index.html").read_text(encoding="utf-8")
 modules = {}
@@ -27,6 +48,12 @@ def embed(path):
     return name
 
 
+# Only the portable HTML embeds data so it can be opened from file://.
+resources = []
+for name in ("cards", "front-images"):
+    data = (data_dir / f"{name}.json").read_text(encoding="utf-8").replace("<", "\\u003c")
+    resources.append(f'<script type="application/json" id="data-{name}">{data}</script>')
+html = html.replace("</body>", "\n".join(resources) + "\n</body>")
 entry_name = embed(root / entry)
 css = (root / "fichario.css").read_text(encoding="utf-8")
 for marker, replacement in [

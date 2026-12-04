@@ -10,6 +10,7 @@ import {
   catalogHasImage,
   displayCardNumber,
   fetchCatalogCards,
+  loadLocalCatalog,
   localCards,
   localSets,
   matchesCatalogQuery,
@@ -328,9 +329,9 @@ export function toggleCatalogDrawer(forceState) {
   field('Start').options[2].disabled = ui.selectedSlotIndex === null;
   field('Start').value = ui.selectedSlotIndex === null ? 'first' : 'slot';
   field('Message').textContent = '';
-  refreshSets();
   renderChosen();
   picker.showModal();
+  refreshSets();
   field('Query').focus();
 }
 picker.onclose = () => {
@@ -339,13 +340,25 @@ picker.onclose = () => {
 };
 field('Close').onclick = field('Cancel').onclick = () => picker.close();
 
-function refreshSets() {
+async function refreshSets() {
+  field('Hint').textContent = 'Carregando catálogo…';
+  try {
+    await loadLocalCatalog();
+  } catch {
+    if (picker.open) field('Hint').textContent = 'Não foi possível carregar as cartas. Digite para tentar novamente.';
+    return;
+  }
+  if (!picker.open) return;
   const select = field('Set');
   select.replaceChildren(new Option('Todas as coleções', ''));
   for (const set of localSets[field('Lang').value]) select.add(new Option(set.name, set.id));
   searchPicker();
 }
 function searchPicker() {
+  if (!localCards[field('Lang').value]) {
+    refreshSets();
+    return;
+  }
   const query = normalizeSearch(field('Query').value);
   const set = field('Set').value;
   matches = query.length < 3 ? [] : localCards[field('Lang').value].filter(card =>

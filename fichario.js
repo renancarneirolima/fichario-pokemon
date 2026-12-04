@@ -4,7 +4,6 @@ import {
   ui,
 } from './js/estado.js';
 import {
-  preloadEnglishSetAssetMap,
   renderSetDropdownOptions,
 } from './js/catalogo.js';
 import {
@@ -27,8 +26,6 @@ async function initApp() {
   setup3DCardInteractions();
   bindAllEvents();
   renderBinder(false);
-  // Carrega mapas de expansões e catálogo oficial paralelamente
-  void preloadEnglishSetAssetMap();
   renderSetDropdownOptions('', '');
 
 }

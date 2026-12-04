@@ -48,10 +48,30 @@ export function extractSetIdFromCardId(cardId) {
   const idx = cardId.lastIndexOf('-');
   return idx > 0 ? cardId.substring(0, idx) : '';
 }
+// A edição de arquivo único fornece os mesmos recursos em blocos JSON.
+async function readCatalogResource(name) {
+  const embedded = document.getElementById('data-' + name);
+  if (embedded) return JSON.parse(embedded.textContent);
+  const response = await fetch(new URL('../data/' + name + '.json', import.meta.url));
+  if (!response.ok) throw new Error('Falha ao carregar ' + name + ': ' + response.status);
+  return response.json();
+}
+
+let frontImages;
+let imageRequest;
+function loadFrontImages() {
+  if (!imageRequest) {
+    imageRequest = readCatalogResource('front-images')
+      .then(images => { frontImages = images; })
+      .catch(error => { imageRequest = undefined; throw error; });
+  }
+  return imageRequest;
+}
+
 const unavailableCatalogImages = new Set();
 export function catalogHasImage(card, lang) {
   return !unavailableCatalogImages.has(lang + '/' + card.id) && Boolean(
-    snapshot.frontImages?.[card.id] || card.image || card.directImageSmall || card.directImageLarge ||
+    frontImages?.[card.id] || card.image || card.directImageSmall || card.directImageLarge ||
     (card.localId && ui.enSetAssetMap[card.setId || extractSetIdFromCardId(card.id)])
   );
 }
@@ -68,12 +88,25 @@ export function setCatalogImage(item, img, card, lang, removed) {
   });
 }
 export function setCardImage(img, card, quality, language = ui.lang, unavailable) {
+  preloadEnglishSetAssetMap();
+  if (!frontImages) {
+    loadFrontImages().then(resolveImage, resolveImage);
+  } else {
+    resolveImage();
+  }
+
+  function resolveImage() {
+    assignCardImage(img, card, quality, language, unavailable);
+  }
+}
+
+function assignCardImage(img, card, quality, language, unavailable) {
   const urls = new Set();
   const addAsset = base => {
     if (!base) return;
     urls.add(/\.(webp|png|jpe?g)(?:[?#]|$)/i.test(base) ? base : base + '/' + quality + '.webp');
   };
-  const alternate = snapshot.frontImages?.[card.id];
+  const alternate = frontImages?.[card.id];
   if (alternate?.includes('digitaloceanspaces.com')) {
     const scan = quality === 'high' ? alternate.replace('_SM.', '_LG.') : alternate;
     if (language === 'pt') urls.add(scan.replace('_EN_', '_PT_'));
@@ -127,8 +160,13 @@ export function findSetNameById(setId) {
 }
 
 // Carrega o mapa de assets em Inglês em segundo plano para garantir 100% de fotos mesmo quando PT não tiver scan
-export async function preloadEnglishSetAssetMap() {
-  if (Object.keys(ui.enSetAssetMap).length > 0) return;
+let assetMapRequest;
+function preloadEnglishSetAssetMap() {
+  if (Object.keys(ui.enSetAssetMap).length) return;
+  assetMapRequest ??= fetchEnglishSetAssetMap().finally(() => { assetMapRequest = undefined; });
+}
+
+async function fetchEnglishSetAssetMap() {
   try {
     const res = await fetch('https://api.tcgdex.net/v2/en/sets');
     if (!res.ok) return;
@@ -181,7 +219,6 @@ export async function fetchCatalogUrl(url) {
   try { return await fetch(url, {signal:controller.signal}); }
   finally { clearTimeout(timer); }
 }
-const snapshot = JSON.parse(document.getElementById('catalog-data').textContent);
 const numericOrder = new Intl.Collator('pt-BR', {numeric:true, sensitivity:'base'});
 function compareCardNumbers(a,b) {
   const rank = value => /^\d/.test(value) ? 0 : /^[a-z]/i.test(value) ? 1 : 2;
@@ -193,19 +230,33 @@ function compareCardNumbers(a,b) {
 }
 export const localSets = {};
 export const localCards = {};
-for (const lang of ['pt','en']) {
-  const names = new Map(snapshot.sets.en.map(s => [s.id,s.name]));
-  snapshot.sets[lang].forEach(s => names.set(s.id,s.name));
-  localCards[lang] = snapshot.cards.map(([id,localId,en,pt,enImage,ptImage]) => {
-    const setId = extractSetIdFromCardId(id);
-    if (!names.has(setId)) names.set(setId,setId);
-    return {id,localId,setId,setName:names.get(setId),name:lang==='pt' && pt ? pt : en,
-      alias:en,image:lang==='pt' && ptImage ? ptImage : enImage || ptImage};
-  });
-  localCards[lang].sort(compareCardNumbers);
-  localSets[lang] = Array.from(names,([id,name])=>({id,name})).sort((a,b)=>a.name.localeCompare(b.name));
-  ui.setsByLang[lang] = localSets[lang];
+let catalogRequest;
+export function loadLocalCatalog() {
+  if (!catalogRequest) {
+    preloadEnglishSetAssetMap();
+    catalogRequest = Promise.all([readCatalogResource('cards'), loadFrontImages().catch(() => {})])
+      .then(([snapshot]) => indexCatalog(snapshot))
+      .catch(error => { catalogRequest = undefined; throw error; });
+  }
+  return catalogRequest;
 }
+
+function indexCatalog(snapshot) {
+  for (const lang of ['pt','en']) {
+    const names = new Map(snapshot.sets.en.map(s => [s.id,s.name]));
+    snapshot.sets[lang].forEach(s => names.set(s.id,s.name));
+    localCards[lang] = snapshot.cards.map(([id,localId,en,pt,enImage,ptImage]) => {
+      const setId = extractSetIdFromCardId(id);
+      if (!names.has(setId)) names.set(setId,setId);
+      return {id,localId,setId,setName:names.get(setId),name:lang==='pt' && pt ? pt : en,
+        alias:en,image:lang==='pt' && ptImage ? ptImage : enImage || ptImage};
+    });
+    localCards[lang].sort(compareCardNumbers);
+    localSets[lang] = Array.from(names,([id,name])=>({id,name})).sort((a,b)=>a.name.localeCompare(b.name));
+    ui.setsByLang[lang] = localSets[lang];
+  }
+}
+
 // Compute each search string once per card, on first use in either catalog.
 const cardSearchIndex = new WeakMap();
 export function matchesCatalogQuery(card, term) {
@@ -429,6 +480,9 @@ export async function fetchCatalogCards(reset) {
   try {
     if (reset) {
       document.getElementById('catalogScrollArea').scrollTop = 0;
+      await loadLocalCatalog();
+      if (version !== catalogVersion) return;
+      renderSetDropdownOptions(selectedSetId, document.getElementById('setFilterQuickSearch').value.trim().toLowerCase());
       let matches = searchLocalCatalog(searchQuery,selectedSetId);
       if (!ui.filterType && !ui.filterRarity) pendingFilter?.controller.abort();
       if (ui.filterType || ui.filterRarity) {
