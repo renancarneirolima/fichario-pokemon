@@ -20,8 +20,8 @@ test('marca uma carta, vira a página e restaura o backup JSON', async ({ page, 
   await expect(pageLabel).toHaveText('Capa e página 1');
   await page.getByRole('button', { name: 'Cartas', exact: true }).click();
   const picker = page.getByRole('dialog', { name: 'Adicionar cartas' });
-  await picker.getByRole('searchbox', { name: 'Pesquisar cartas' }).fill('Pikachu');
-  await picker.locator('#pickerGrid button').filter({hasText: 'Pikachu'}).first().click();
+  await picker.getByRole('searchbox', { name: 'Pesquisar cartas' }).fill('Pikachu on the Ball');
+  await picker.getByRole('button', { name: /^Pikachu on the Ball\b/i }).first().click();
   await page.getByRole('dialog', { name: 'Você tem essa carta?' })
     .getByRole('button', { name: 'Não tenho', exact: true }).click();
   await picker.getByRole('button', { name: 'Adicionar 1 carta', exact: true }).click();
