@@ -1,5 +1,4 @@
 export const CoverEditor = {
-  validate() { return {paper: '#ffffff'}; },
   mount(host, state, counts) {
     const section = document.createElement('section');
     section.className = 'cover-shell';

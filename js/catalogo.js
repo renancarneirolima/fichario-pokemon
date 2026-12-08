@@ -186,70 +186,70 @@ async function fetchEnglishSetAssetMap() {
     console.warn('Mapa auxiliar EN indisponível no momento:', err);
   }
 }
-// Carrega todas as coleções/expansões oficiais no idioma ativo (com suporte a filtro rápido de texto)
-async function loadSetsForCurrentLang() {
-  const select = document.getElementById('catalogSetSelect');
-  const previousVal = select.value;
-  const filterText = (document.getElementById('setFilterQuickSearch').value || '').trim().toLowerCase();
-  try {
-    if (!ui.setsByLang[ui.lang] || ui.setsByLang[ui.lang].length === 0) {
-      const res = await fetch('https://api.tcgdex.net/v2/' + ui.lang + '/sets');
-      if (!res.ok) throw new Error('Falha ao listar sets');
-      const data = await res.json();
-      ui.setsByLang[ui.lang] = Array.isArray(data) ? data.slice().reverse() : [];
-    }
-    renderSetDropdownOptions(previousVal, filterText);
-  } catch (err) {
-    console.warn('Erro ao carregar expansões da TCGdex:', err);
-    select.innerHTML = '<option value="">📚 Todas as Cartas Pokémon TCG</option>';
-  }
-}
-
-// Busca cartas no catálogo combinando Nome, Coleção, Tipo, Raridade e Status no Fichário
-const starterCards = [
-  ['58', 'Pikachu'], ['44', 'Bulbasaur'], ['63', 'Squirtle'],
-  ['46', 'Charmander'], ['4', 'Charizard'], ['2', 'Blastoise']
-].map(([localId, name]) => ({
-  id: 'base1-' + localId, localId, name, setId: 'base1', setName: 'Base Set',
-  directImageSmall: 'https://images.pokemontcg.io/base1/' + localId + '.png',
-  directImageLarge: 'https://images.pokemontcg.io/base1/' + localId + '_hires.png'
-}));
 export async function fetchCatalogUrl(url) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 9000);
   try { return await fetch(url, {signal:controller.signal}); }
   finally { clearTimeout(timer); }
 }
-export const localSets = {};
-export const localCards = {};
+const catalogsByLanguage = new Map();
 let catalogRequest;
-export function loadLocalCatalog() {
+
+async function loadCatalogSnapshot() {
   if (!catalogRequest) {
     preloadEnglishSetAssetMap();
-    catalogRequest = Promise.all([readCatalogResource('cards'), loadFrontImages().catch(() => {})])
-      .then(([snapshot]) => indexCatalog(snapshot))
-      .catch(error => { catalogRequest = undefined; throw error; });
-  }
-  return catalogRequest;
-}
-
-function indexCatalog(snapshot) {
-  for (const lang of ['pt','en']) {
-    const names = new Map(snapshot.sets.en.map(s => [s.id,s.name]));
-    snapshot.sets[lang].forEach(s => names.set(s.id,s.name));
-    localCards[lang] = snapshot.cards.map(([id,localId,en,pt,enImage,ptImage]) => {
-      const setId = extractSetIdFromCardId(id);
-      if (!names.has(setId)) names.set(setId,setId);
-      return {id,localId,setId,setName:names.get(setId),name:lang==='pt' && pt ? pt : en,
-        alias:en,image:lang==='pt' && ptImage ? ptImage : enImage || ptImage};
+    catalogRequest = readCatalogResource('cards').catch(error => {
+      catalogRequest = undefined;
+      throw error;
     });
-    localCards[lang].sort(compareCardNumbers);
-    localSets[lang] = Array.from(names,([id,name])=>({id,name})).sort((a,b)=>a.name.localeCompare(b.name));
-    ui.setsByLang[lang] = localSets[lang];
   }
+  const [snapshot] = await Promise.all([catalogRequest, loadFrontImages().catch(() => {})]);
+  return snapshot;
 }
 
-// Compute each search string once per card, on first use in either catalog.
+export async function loadLocalCatalog(language) {
+  if (catalogsByLanguage.has(language)) return catalogsByLanguage.get(language);
+
+  const snapshot = await loadCatalogSnapshot();
+  if (catalogsByLanguage.has(language)) return catalogsByLanguage.get(language);
+
+  const names = new Map(snapshot.sets.en.map(set => [set.id, set.name]));
+  for (const set of snapshot.sets[language]) names.set(set.id, set.name);
+
+  const cards = snapshot.cards.map(([id, localId, en, pt, enImage, ptImage]) => {
+    const setId = extractSetIdFromCardId(id);
+    if (!names.has(setId)) names.set(setId, setId);
+    return {
+      id, localId, setId, setName: names.get(setId),
+      name: language === 'pt' && pt ? pt : en,
+      alias: en,
+      image: language === 'pt' && ptImage ? ptImage : enImage || ptImage
+    };
+  }).sort(compareCardNumbers);
+
+  const cardsBySet = new Map();
+  for (const card of cards) {
+    if (!cardsBySet.has(card.setId)) cardsBySet.set(card.setId, []);
+    cardsBySet.get(card.setId).push(card);
+  }
+
+  const sets = Array.from(names, ([id, name]) => ({id, name}))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const catalog = {cards, cardsBySet, sets};
+  catalogsByLanguage.set(language, catalog);
+  ui.setsByLang[language] = sets;
+  return catalog;
+}
+
+export function getLocalCatalog(language) {
+  return catalogsByLanguage.get(language);
+}
+
+export function getCatalogCards(catalog, setId) {
+  return setId ? catalog.cardsBySet.get(setId) ?? [] : catalog.cards;
+}
+
+// Normaliza o texto da carta na primeira busca que a consultar.
 const cardSearchIndex = new WeakMap();
 export function matchesCatalogQuery(card, term) {
   if (!cardSearchIndex.has(card)) {
@@ -258,10 +258,8 @@ export function matchesCatalogQuery(card, term) {
   }
   return cardSearchIndex.get(card).includes(term);
 }
-function searchLocalCatalog(query,setId) {
-  const cards=localCards[ui.lang].filter(card => catalogHasImage(card, ui.lang));
-  const group=setId ? cards.filter(c=>c.setId===setId) : cards;
-  ui.activeSetCardsBuffer=setId ? group : null;
+function searchLocalCatalog(catalog, query, setId) {
+  const group = getCatalogCards(catalog, setId).filter(card => catalogHasImage(card, ui.lang));
   ui.currentSetDetail=setId ? {id:setId,name:group[0]?.setName || setId,cards:group} : null;
   if(setId) renderSelectedSetBanner(ui.currentSetDetail);
   else document.getElementById('selectedSetBanner').classList.add('hidden');
@@ -270,13 +268,8 @@ function searchLocalCatalog(query,setId) {
 }
 
 
-function buildTcgdexQueryParams(searchQuery) {
+function buildTcgdexQueryParams() {
   const params = [];
-  if (searchQuery) {
-    params.push('name=' + encodeURIComponent(searchQuery));
-  } else {
-    // Também incluir cartas sem imagem cadastrada no idioma selecionado.
-  }
   if (ui.filterType && TYPE_API_VALUES[ui.filterType]) {
     const typeVal = TYPE_API_VALUES[ui.filterType][ui.lang] || TYPE_API_VALUES[ui.filterType].en;
     params.push('types=' + encodeURIComponent(typeVal));
@@ -303,7 +296,7 @@ const filterCache = new Map();
 let pendingFilter = null;
 
 function fetchFilteredCardIdSetFromApi(setId) {
-  const params = buildTcgdexQueryParams('');
+  const params = buildTcgdexQueryParams();
   const url = 'https://api.tcgdex.net/v2/' + ui.lang + '/cards?' +
     (setId ? 'set.id=' + encodeURIComponent(setId) + '&' : '') + params;
   if (pendingFilter?.url === url && !pendingFilter.controller.signal.aborted) return pendingFilter.promise;
@@ -324,7 +317,10 @@ function fetchFilteredCardIdSetFromApi(setId) {
 async function loadFilteredIds(url, signal) {
   const ids = new Set();
   for (let page = 1; ; page++) {
-    const response = await fetch(url + '&pagination:itemsPerPage=100&pagination:page=' + page, {signal});
+    const pageSignal = AbortSignal.any([signal, AbortSignal.timeout(9000)]);
+    const response = await fetch(url + '&pagination:itemsPerPage=100&pagination:page=' + page, {
+      signal: pageSignal
+    });
     if (!response.ok) throw Error('Filtro indisponível');
     const cards = await response.json();
     const before = ids.size;
@@ -457,6 +453,7 @@ function applyStatusFilterToCards(cardsArray) {
 }
 
 export async function fetchCatalogCards(reset) {
+  if (document.getElementById('catalogDrawer').classList.contains('translate-x-full')) return;
   if (ui.catalogLoading && !reset) return;
   const version = ++catalogVersion;
   ui.catalogLoading = true;
@@ -466,16 +463,17 @@ export async function fetchCatalogCards(reset) {
   if (reset) {
     ui.catalogPage = 1;
     ui.catalogCards = [];
-    ui.activeSetCardsBuffer = null;
+    ui.currentSetDetail = null;
     document.getElementById('catalogGrid').innerHTML = '';
   }
   try {
     if (reset) {
       document.getElementById('catalogScrollArea').scrollTop = 0;
-      await loadLocalCatalog();
-      if (version !== catalogVersion) return;
+      const language = ui.lang;
+      const catalog = await loadLocalCatalog(language);
+      if (version !== catalogVersion || ui.lang !== language) return;
       renderSetDropdownOptions(selectedSetId, document.getElementById('setFilterQuickSearch').value.trim().toLowerCase());
-      let matches = searchLocalCatalog(searchQuery,selectedSetId);
+      let matches = searchLocalCatalog(catalog, searchQuery, selectedSetId);
       if (!ui.filterType && !ui.filterRarity) pendingFilter?.controller.abort();
       if (ui.filterType || ui.filterRarity) {
         updateCatalogStateViews(true,false);
@@ -493,7 +491,7 @@ export async function fetchCatalogCards(reset) {
     ui.catalogHasMore = ui.catalogCards.length < matches.length;
     appendCatalogCardsDOM(batch);
     updateCatalogCounters(matches.length,'Catálogo por número');
-  } catch(error) {
+  } catch {
     if (version !== catalogVersion) return;
     ui.catalogMatches = null;
     await fetchFallbackPokemonTcgIo(searchQuery,version);
@@ -645,7 +643,7 @@ function appendCatalogCardsDOM(cardsBatch) {
     item.addEventListener('dragstart', function (e) {
       ui.dragPayload = { source: 'catalog', card: card };
       e.dataTransfer.effectAllowed = 'copy';
-      try { e.dataTransfer.setData('text/plain', card.id); } catch (_) {}
+      try { e.dataTransfer.setData('text/plain', card.id); } catch {}
     });
     item.addEventListener('dragend', function () {
       ui.dragPayload = null;
@@ -663,7 +661,7 @@ export function toggleFilterPopover(forceState) {
   popover.classList.toggle('hidden', !ui.filterPopoverOpen);
   btn.setAttribute('aria-expanded', String(ui.filterPopoverOpen));
 }
-export async function switchCatalogLanguage(newLang) {
+export function switchCatalogLanguage(newLang) {
   if (ui.lang === newLang) return;
   ui.lang = newLang;
   const ptBtn = document.getElementById('langPtBtn');
@@ -675,7 +673,6 @@ export async function switchCatalogLanguage(newLang) {
     enBtn.className = 'py-1.5 px-2 rounded-lg font-bold text-[11px] transition bg-sky-600 text-white';
     ptBtn.className = 'py-1.5 px-2 rounded-lg font-bold text-[11px] transition text-slate-400 hover:text-white';
   }
-  await loadSetsForCurrentLang();
   fetchCatalogCards(true);
 }
 export function setCatalogStatusFilter(newStatus) {

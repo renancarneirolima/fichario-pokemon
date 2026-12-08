@@ -32,9 +32,7 @@ import {
 export function updateCssVariables() {
   const root = document.documentElement;
   root.style.setProperty('--binder-color', state.binderColor);
-  root.style.setProperty('--binder-accent', state.binderAccent);
   root.style.setProperty('--binder-stitch', state.binderStitch);
-  root.style.setProperty('--zoom', '1');
   // Base responsiva ao número de colunas e tamanho de tela
   const isMobile = window.innerWidth < 640;
   let basePx = isMobile ? 96 : 134;
@@ -47,7 +45,6 @@ export function updateCssVariables() {
 export function renderBinder(withAnimation) {
 
   const root=document.documentElement;
-  root.dataset.format='normal';
   root.style.setProperty('--pocket-ratio',state.pocketW+' / '+state.pocketH);
   for(const [name,value] of [['--print-w',state.pocketW],['--print-h',state.pocketH],['--print-gap',state.useGap?state.gutter:0]])root.style.setProperty(name,value+'mm');
   updateCssVariables();
@@ -132,25 +129,6 @@ export function renderBinder(withAnimation) {
     }
   }
 }
-// Cria a lombada central (com argolas metálicas 3D ou costura Pro sem argolas)
-function createBinderSpineElement() {
-  const spine = document.createElement('div');
-  if (state.spineStyle === 'rings') {
-    spine.className = 'w-7 sm:w-10 flex flex-col items-center justify-around py-8 relative select-none shrink-0 z-20';
-    const bar = document.createElement('div');
-    bar.className = 'binder-ring-bar absolute inset-y-3 w-3 sm:w-3.5 rounded-full';
-    spine.appendChild(bar);
-    for (let r = 0; r < 3; r++) {
-      const ring = document.createElement('div');
-      ring.className = 'metallic-ring';
-      spine.appendChild(ring);
-    }
-  } else {
-    // Pasta Pro sem argolas (costura central escura flexível)
-    spine.className = 'w-3 sm:w-4 bg-gradient-to-r from-black/65 via-slate-800/70 to-black/65 shadow-inner mx-0.5 rounded-sm shrink-0';
-  }
-  return spine;
-}
 // Cria uma folha plástica individual com os bolsos da página `pageIndex`
 function createBinderPageElement(pageIndex, side) {
   const spp = getSlotsPerPage();
@@ -174,7 +152,7 @@ function createBinderPageElement(pageIndex, side) {
   gridEl.style.setProperty('--columns',state.cols);
   gridEl.style.display = 'grid';
   gridEl.style.gridTemplateColumns = 'repeat(' + state.cols + ', var(--slot-w))';
-  gridEl.style.gap = state.useGap ? 'calc('+state.gutter+'px * var(--zoom))' : '0';
+  gridEl.style.gap = state.useGap ? state.gutter + 'px' : '0';
   for (let i = 0; i < spp; i++) {
     const slotIndex = startSlot + i;
     const slotWrap = createPocketSlotElement(slotIndex);
@@ -337,12 +315,6 @@ export function syncControlButtonsUI() {
     const active = btn.dataset.finish === state.pocketFinish;
     btn.classList.toggle('ring-2', active);
     btn.classList.toggle('ring-amber-400', active);
-  });
-  document.querySelectorAll('.spine-style-btn').forEach((btn) => {
-    const active = btn.dataset.spine === state.spineStyle;
-    btn.classList.toggle('ring-2', active);
-    btn.classList.toggle('ring-amber-400', active);
-    btn.classList.toggle('text-amber-300', active);
   });
   document.querySelectorAll('.theme-swatch-btn').forEach((btn) => {
     const active = btn.dataset.themeId === state.themeId;

@@ -315,7 +315,6 @@ export function renderThemeButtons() {
     btn.addEventListener('click', function () {
       state.themeId = theme.id;
       state.binderColor = theme.color;
-      state.binderAccent = theme.accent;
       state.binderStitch = theme.stitch;
       state.themeIcon = theme.icon;
       saveState();
@@ -592,6 +591,13 @@ function bindPageOrganizer() {
 }
 
 export function bindAllEvents() {
+  bindBinderControls();
+  bindFileTools();
+  bindCatalogControls();
+  bindDialogControls();
+}
+
+function bindBinderControls() {
   window.addEventListener('binder-backup-request', exportCollectionJson);
   bindPageOrganizer();
   // Título editável em tempo real
@@ -704,14 +710,6 @@ export function bindAllEvents() {
       renderBinder(false);
     });
   });
-  // Argolas vs Sem Argolas
-  document.querySelectorAll('.spine-style-btn').forEach((btn) => {
-    btn.addEventListener('click', function () {
-      state.spineStyle = btn.dataset.spine || 'rings';
-      saveState();
-      renderBinder(false);
-    });
-  });
   // Modo Coleção e Rótulos de Nome nos Bolsos
   document.getElementById('collectionModeToggle').addEventListener('change', function (e) {
     state.collectionMode = e.target.checked;
@@ -745,6 +743,9 @@ export function bindAllEvents() {
   bindCardDragging(turnPage);
   document.getElementById('prevPageBtn').onclick = () => turnPage(-1);
   document.getElementById('nextPageBtn').onclick = () => turnPage(1);
+}
+
+function bindFileTools() {
   // Menu de Ferramentas (JSON / Marcar Todas / Limpar)
   const toolsBtn = document.getElementById('toolsMenuBtn');
   const toolsDropdown = document.getElementById('toolsDropdown');
@@ -784,8 +785,11 @@ export function bindAllEvents() {
       }
     });
   });
-  // Botão Baixar HTML Único
+  // Exportação de imagens das páginas
   document.getElementById('downloadHtmlBtn').addEventListener('click', downloadPagePhotos);
+}
+
+function bindCatalogControls() {
   // Gaveta do Catálogo TCG
   document.getElementById('toggleCatalogBtn').addEventListener('click', function () {
     toggleCatalogDrawer();
@@ -900,6 +904,9 @@ export function bindAllEvents() {
       loadNextCatalogBatch();
     }
   }, {passive:true});
+}
+
+function bindDialogControls() {
   // Controles do Modal 3D de Inspeção
   document.getElementById('closeInspectModalBtn').addEventListener('click', closeInspectModal);
   document.getElementById('cardInspectModal').addEventListener('click', function (e) {

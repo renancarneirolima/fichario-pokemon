@@ -1,5 +1,3 @@
-import { CoverEditor } from '../capa.js';
-
 export const defaultState = {
   colorOrder: [],
   title: 'Meu Fichário',
@@ -10,12 +8,10 @@ export const defaultState = {
   rows: 3,                 // Linhas por página (1 a 6)
   themeId: 'charizard',
   binderColor: '#b91c1c',
-  binderAccent: '#f97316',
   binderStitch: 'rgba(254, 215, 170, 0.48)',
   themeIcon: '🔥',
   sheetBg: 'black',        // 'black' | 'white' | 'transparent'
   pocketFinish: 'glossy',  // 'glossy' | 'matte' | 'holo'
-  spineStyle: 'rings',     // 'rings' | 'ringless'
   collectionMode: true,    // Destaca cartas marcadas como "Falta" em escala de cinza
   showCardNames: false,
   cardLabelPreferenceSet: false,
@@ -50,7 +46,6 @@ export function validateState(data) {
   for (const key of ['pocketW','pocketH','gutter']) {
     if (!Number.isFinite(result[key]) || result[key] < (key==='gutter'?0:1) || result[key]>250) throw Error('Dimensões inválidas');
   }
-  result.cover = CoverEditor.validate(data.cover);
   return result;
 }
 

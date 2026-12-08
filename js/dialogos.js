@@ -11,8 +11,8 @@ import {
   displayCardNumber,
   fetchCatalogCards,
   loadLocalCatalog,
-  localCards,
-  localSets,
+  getCatalogCards,
+  getLocalCatalog,
   matchesCatalogQuery,
   normalizeSearch,
   setCardImage,
@@ -45,11 +45,12 @@ export function addCardToBinder(rawCard, targetSlotIndex) {
    9. PREENCHER FICHÁRIO COM UMA COLEÇÃO INTEIRA (MASTER SET)
    ======================================================================== */
 export function openFillMasterSetDialog() {
-  if (!ui.currentSetDetail || !Array.isArray(ui.activeSetCardsBuffer) || ui.activeSetCardsBuffer.length === 0) {
+  const set = ui.currentSetDetail;
+  if (!set?.cards.length) {
     showToast('Selecione uma coleção com cartas carregadas primeiro.', 'info');
     return;
   }
-  const cards = ui.activeSetCardsBuffer.filter(card => catalogHasImage(card, ui.lang));
+  const cards = set.cards.filter(card => catalogHasImage(card, ui.lang));
   const count = cards.length;
   if (!count) { showToast('Nenhuma carta com imagem disponível.', 'info'); return; }
   const setName = ui.currentSetDetail.name || ui.currentSetDetail.id;
@@ -147,7 +148,7 @@ export async function populateInspectModal(slotIndex) {
         detail = await res.json();
         ui.cardDetailsCache[cacheKey] = detail;
       }
-    } catch (_) {
+    } catch {
       // Mantém dados básicos se offline
     }
   }
@@ -342,27 +343,33 @@ field('Close').onclick = field('Cancel').onclick = () => picker.close();
 
 async function refreshSets() {
   field('Hint').textContent = 'Carregando catálogo…';
+  const language = field('Lang').value;
+  let catalog;
   try {
-    await loadLocalCatalog();
+    catalog = await loadLocalCatalog(language);
   } catch {
-    if (picker.open) field('Hint').textContent = 'Não foi possível carregar as cartas. Digite para tentar novamente.';
+    if (picker.open && field('Lang').value === language) {
+      field('Hint').textContent = 'Não foi possível carregar as cartas. Digite para tentar novamente.';
+    }
     return;
   }
-  if (!picker.open) return;
+  if (!picker.open || field('Lang').value !== language) return;
   const select = field('Set');
   select.replaceChildren(new Option('Todas as coleções', ''));
-  for (const set of localSets[field('Lang').value]) select.add(new Option(set.name, set.id));
+  for (const set of catalog.sets) select.add(new Option(set.name, set.id));
   searchPicker();
 }
 function searchPicker() {
-  if (!localCards[field('Lang').value]) {
+  const language = field('Lang').value;
+  const catalog = getLocalCatalog(language);
+  if (!catalog) {
     refreshSets();
     return;
   }
   const query = normalizeSearch(field('Query').value);
   const set = field('Set').value;
-  matches = query.length < 3 ? [] : localCards[field('Lang').value].filter(card =>
-    (!set || set === card.setId) && matchesCatalogQuery(card, query) && catalogHasImage(card, field('Lang').value));
+  matches = query.length < 3 ? [] : getCatalogCards(catalog, set).filter(card =>
+    matchesCatalogQuery(card, query) && catalogHasImage(card, language));
   shown = 0;
   field('Grid').replaceChildren();
   field('Scroll').scrollTop = 0;

@@ -46,7 +46,7 @@ export function importCollectionJson(file) {
       renderBinder(true);
       fetchCatalogCards(true);
       showToast('Fichário importado com sucesso!', 'success');
-    } catch (_) {
+    } catch {
       showToast('Não foi possível ler o arquivo .json selecionado.', 'error');
     }
   };
