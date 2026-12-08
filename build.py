@@ -5,7 +5,7 @@ root = Path(__file__).resolve().parent
 html = (root / "index.html").read_text(encoding="utf-8")
 for name in ("fichario.css", "capa.js", "fichario.js"):
     css = name.endswith(".css")
-    marker = f'<link rel="stylesheet" href="{name}">' if css else f'<script src="{name}"></script>'
+    marker = f'<link rel="stylesheet" href="{name}" />' if css else f'<script src="{name}"></script>'
     if html.count(marker) != 1:
         raise ValueError(f"Expected one reference to {name}")
     tag = "style" if css else "script"
