@@ -15,6 +15,7 @@ import {
   validateState,
 } from './estado.js';
 import {
+  displayCardNumber,
   TYPE_API_VALUES,
   extractSetIdFromCardId,
   fetchCatalogCards,
@@ -38,7 +39,6 @@ import {
   findAdjacentOccupiedSlot,
   openCustomDialog,
   openFillMasterSetDialog,
-  picker,
   populateInspectModal,
   showToast,
   toggleCatalogDrawer,
@@ -590,6 +590,79 @@ function bindPageOrganizer() {
   };
 }
 
+function bindCardFinder() {
+  const dialog = document.getElementById('cardFinder');
+  const query = document.getElementById('finderQuery');
+  const status = document.getElementById('finderStatus');
+  const results = document.getElementById('finderResults');
+  const more = document.getElementById('finderMore');
+  let entries = [], matches = [], shown = 0;
+
+  function jump(index) {
+    dialog.close();
+    state.currentPage = spreadStart(Math.floor(index / getSlotsPerPage()));
+    ui.coverVisible = false;
+    ui.selectedSlotIndex = null;
+    saveState();
+    renderBinder(false);
+    const pocket = document.querySelector('.binder-pocket[data-slot-index="' + index + '"]');
+    pocket.tabIndex = -1;
+    pocket.focus({preventScroll: true});
+    pocket.scrollIntoView({block: 'nearest', inline: 'nearest'});
+  }
+
+  function showMore() {
+    const size = getSlotsPerPage();
+    for (const {card, index, label} of matches.slice(shown, shown + 50)) {
+      const row = document.createElement('button');
+      const title = document.createElement('strong');
+      const details = document.createElement('small');
+      const badge = document.createElement('span');
+      title.textContent = label;
+      details.textContent = ['Página ' + (1 + Math.floor(index / size)), 'bolso ' + (1 + index % size),
+        card.setName || card.setId, card.variant].filter(Boolean).join(' · ');
+      badge.textContent = card.owned === false ? 'Falta' : 'Tenho';
+      row.append(title, details, badge);
+      row.onclick = () => jump(index);
+      results.append(row);
+      shown++;
+    }
+    more.hidden = shown >= matches.length;
+  }
+
+  function filter() {
+    const terms = normalizeSearch(query.value).split(/\s+/);
+    matches = entries.filter(({card, text}) =>
+      (status.value === 'all' || (status.value === 'missing') === (card.owned === false))
+      && terms.every(term => text.includes(term)));
+    document.getElementById('finderCount').textContent = !entries.length
+      ? 'Nenhuma carta nas páginas ativas. Use Cartas para adicionar.'
+      : !matches.length ? 'Nenhuma carta encontrada. Tente outro nome ou filtro.'
+      : matches.length + (matches.length === 1 ? ' carta' : ' cartas') + ' · Selecione para ir ao bolso';
+    shown = 0;
+    results.replaceChildren();
+    results.scrollTop = 0;
+    showMore();
+  }
+
+  document.getElementById('findCard').onclick = () => {
+    entries = [];
+    state.slots.slice(0, getMaxBinderSlots()).forEach((card, index) => {
+      if (!card) return;
+      const number = displayCardNumber(card.localId);
+      const label = card.name + (number ? ' #' + number : '');
+      const text = normalizeSearch([label, card.localId, card.setName, card.setId, card.id].join(' '));
+      entries.push({card, index, label, text});
+    });
+    query.value = '';
+    status.value = 'all';
+    filter();
+    dialog.showModal();
+  };
+  query.oninput = status.onchange = filter;
+  more.onclick = showMore;
+}
+
 export function bindAllEvents() {
   bindBinderControls();
   bindFileTools();
@@ -598,6 +671,7 @@ export function bindAllEvents() {
 }
 
 function bindBinderControls() {
+  bindCardFinder();
   window.addEventListener('binder-backup-request', exportCollectionJson);
   bindPageOrganizer();
   // Título editável em tempo real
@@ -966,7 +1040,8 @@ function bindDialogControls() {
   });
   // Atalhos de Teclado (Setas p/ páginas ou cartas no modal, Esc p/ fechar)
   document.addEventListener('keydown', function (e) {
-    if (shelf.open || picker.open || document.getElementById('ownershipDialog').open) return;
+    if (document.querySelector('dialog[open]')) return;
+    if (ui.dialogCallback && e.key !== 'Escape') return;
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA')) {
       if (e.key === 'Escape') e.target.blur();
       return;

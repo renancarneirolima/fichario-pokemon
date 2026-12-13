@@ -546,3 +546,38 @@ header>div:first-child{min-height:46px;padding-block:4px}
   [data-appearance="dark"] #binderSpreadContainer > .sheet-black .binder-pocket { background: #201e29; border-color: #635e73; }
   [data-appearance="dark"] #colorList li.moving { background: #483c61; }
 }
+
+.page-nav #findCard {
+  display:flex; gap:8px; align-items:center; justify-content:center;
+  font-size:14px; font-weight:600; min-height:42px;
+}
+@media(max-width:640px) {
+  #findCard span {display:none}
+  .studio-workspace main>.page-nav {gap:5px}
+  .page-nav button {padding-inline:8px}
+  .page-nav #pageLabel {font-size:14px}
+}
+#cardFinder {
+  width:min(94vw,540px); max-height:85dvh; margin:auto; padding:18px;
+  border:1px solid var(--line); border-radius:18px;
+  color:var(--print); background:var(--surface,#fffcf7);
+}
+#cardFinder[open] {display:flex; flex-direction:column; gap:12px}
+#cardFinder::backdrop {background:#19162699}
+#cardFinder form,.finder-fields {display:flex; align-items:center; gap:8px}
+#finderTitle {flex:1; font-size:20px; font-weight:700}
+#cardFinder form button {font-size:24px; width:40px}
+#cardFinder :is(input,select),#finderMore {
+  border-radius:10px; border:1px solid var(--line);
+  background:var(--control,white); color:inherit; padding:10px; min-width:0;
+}
+#finderQuery {flex:1}
+#finderCount,#finderResults small {font-size:13px; color:var(--muted,#605b70)}
+#finderResults {overflow:auto; overscroll-behavior:contain}
+#finderResults button {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; width:100%;
+  text-align:left; padding:12px 8px; border-top:1px solid var(--line); overflow-wrap:anywhere;
+}
+#finderResults button:is(:hover,:focus-visible) {background:var(--control,#eeeaf7); outline-offset:-3px}
+#finderResults span {grid-area:1/2/3/3; align-self:center; font-size:13px; font-weight:600}
+.binder-pocket:focus {outline:3px solid #ffb627; outline-offset:2px}

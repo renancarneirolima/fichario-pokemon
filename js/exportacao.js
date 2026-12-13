@@ -1,4 +1,5 @@
 import {
+  validateState,
   restoreState,
   saveState,
   state,
@@ -6,13 +7,13 @@ import {
 } from './estado.js';
 import {
   displayCardNumber,
-  fetchCatalogCards,
   setCardImage,
 } from './catalogo.js';
 import {
   renderBinder,
 } from './fichario-view.js';
 import {
+  openCustomDialog,
   showToast,
 } from './dialogos.js';
 
@@ -34,21 +35,31 @@ export function exportCollectionJson() {
 export function importCollectionJson(file) {
   if (!file) return;
   const reader = new FileReader();
-  reader.onload = function (e) {
+  reader.onerror = () => showToast('Não foi possível abrir o arquivo.', 'error');
+  reader.onload = () => {
+    let backup;
     try {
-      const parsed = JSON.parse(String(e.target.result || ''));
-      if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.slots)) {
-        showToast('Arquivo JSON inválido para o PokéBinder.', 'error');
-        return;
-      }
-      restoreState(parsed); ui.coverVisible = state.currentPage === 0; ui.selectedSlotIndex=null;
-      saveState();
-      renderBinder(true);
-      fetchCatalogCards(true);
-      showToast('Fichário importado com sucesso!', 'success');
+      backup = validateState(JSON.parse(reader.result));
     } catch {
-      showToast('Não foi possível ler o arquivo .json selecionado.', 'error');
+      showToast('Backup inválido. O fichário foi mantido.', 'error');
+      return;
     }
+    const count = backup.slots.filter(Boolean).length;
+    openCustomDialog({
+      title: 'Substituir o fichário atual?',
+      message: 'O backup “' + backup.title + '” (' + count + (count === 1 ? ' carta' : ' cartas') +
+        ') substituirá as cartas e configurações de “' + state.title + '”. Salve um backup antes se quiser manter os dados atuais.',
+      confirmLabel: 'Substituir fichário',
+      onConfirm() {
+        restoreState(backup);
+        ui.coverVisible = state.currentPage === 0;
+        ui.selectedSlotIndex = null;
+        const saved = saveState();
+        renderBinder(true);
+        if (saved) showToast('Fichário importado com sucesso!', 'success');
+      }
+    });
+    document.getElementById('dialogCancelBtn').focus();
   };
   reader.readAsText(file);
 }

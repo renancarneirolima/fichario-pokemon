@@ -230,7 +230,10 @@
           <i class="fa-solid fa-sliders"></i>
           <span>Ajustes</span>
           <i id="customizeChevron" class="fa-solid fa-chevron-down text-[10px] transition-transform"></i>
-        </button></nav><main class="flex-1 min-w-0 flex flex-col"><div class="page-nav"><button id="prevPageBtn" aria-label="Página anterior">‹</button><button id="pageLabel" type="button" aria-haspopup="dialog" aria-controls="pageOrganizer" title="Organizar páginas" aria-live="polite"></button><button id="nextPageBtn">›</button></div>
+        </button></nav><main class="flex-1 min-w-0 flex flex-col"><div class="page-nav"><button id="prevPageBtn" aria-label="Página anterior">‹</button><button id="pageLabel" type="button" aria-haspopup="dialog" aria-controls="pageOrganizer" title="Organizar páginas" aria-live="polite"></button><button id="nextPageBtn">›</button>
+<button type="button" id="findCard" aria-haspopup="dialog" aria-label="Buscar no fichário" title="Buscar no fichário">
+<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg>
+<span>Buscar no fichário</span></button></div>
 <div id="binderViewport" class="flex-1 overflow-auto p-4 sm:p-6 md:p-8 flex">
         <div class="m-auto">
           <!-- Capa Externa de Couro Sintético do Fichário -->
@@ -708,6 +711,18 @@
 <ol id="colorList"></ol>
 <div class="colorActions"><button id="cancelColors">Voltar</button><button data-order="type">Aplicar ordem</button></div>
 </div><p role="status" id="organizeStatus"></p></section>
+<dialog id="cardFinder" aria-labelledby="finderTitle">
+  <form method="dialog"><h2 id="finderTitle">Buscar no fichário</h2><button aria-label="Fechar">×</button></form>
+  <div class="finder-fields">
+    <input id="finderQuery" type="search" autofocus placeholder="Nome, número ou coleção" aria-label="Buscar carta">
+    <select id="finderStatus" aria-label="Posse da carta">
+      <option value="all">Todas</option><option value="owned">Tenho</option><option value="missing">Falta</option>
+    </select>
+  </div>
+  <p role="status" id="finderCount"></p>
+  <div id="finderResults"></div>
+  <button id="finderMore" type="button" hidden>Mostrar mais</button>
+</dialog>
 <dialog id="picker" aria-labelledby="pickerTitle">
 <header><div><small id="pickerPage"></small><h2 id="pickerTitle">Adicionar cartas</h2></div><button id="pickerClose" aria-label="Fechar">×</button></header>
 <div class="picker-layout"><section class="picker-search"><input id="pickerQuery" type="search" aria-label="Pesquisar cartas" placeholder="Busque por nome, número ou coleção" autofocus>
