@@ -28,7 +28,6 @@
   --display: "Plus Jakarta Sans", Inter, sans-serif;
   --ease: cubic-bezier(.23, 1, .32, 1);
   --lift: 0 8px 32px #1811361a, 0 2px 5px #1811360b;
-  --cover-default: #483180;
   accent-color: var(--action);
   color-scheme: light;
 }
@@ -91,7 +90,7 @@ button:disabled { opacity: .46; cursor: default }
 :focus-visible, #toolsDropdown label:focus-within { outline: 3px solid var(--accent); outline-offset: 2px }
 button:active:not(:disabled) { transform: scale(.975) }
 .primary { color: white; background: var(--action); padding-inline: 18px }
-.outline-btn, .page-nav button { background: var(--paper); border: 1px solid var(--line); box-shadow: 0 1px 2px #22194208 }
+.outline-btn, .page-nav > button { background: var(--paper); border: 1px solid var(--line); box-shadow: 0 1px 2px #22194208 }
 .icon-btn { width: 40px; padding: 0; flex: none }
 .danger { color: var(--danger) }
 .link-btn { color: var(--accent) }
@@ -165,10 +164,46 @@ main {
 .view-options button[aria-pressed=true] { color: var(--accent); background: var(--wash); font-weight: 700 }
 #toggleCatalogBtn { margin-left: 10px; min-height: 42px }
 .page-nav { flex: none; justify-content: center; gap: 10px; padding-bottom: max(var(--spacing),env(safe-area-inset-bottom)) }
-.page-nav button { min-width: 42px; min-height: 42px; padding: 0 }
+.page-nav > button { min-width: 42px; min-height: 42px; padding: 0 }
 .page-nav button:disabled { opacity: 1; color: var(--edge); background: var(--subtle) }
 .page-nav #pageLabel { min-width: 179px; font-size: 13px; padding-inline: 14px; gap: 12px }
 #pageLabel svg { order: -1; width: 16px; color: var(--muted) }
+
+/* No computador, a coluna da esquerda cede espaço ao fichário quando necessário. */
+.cover-color { display: none }
+.tools-left {
+  --page-width: clamp(280px, (100dvh - 262px) * var(--ratio) * var(--columns) / var(--rows) + 56px, 610px);
+  display: grid;
+  grid-template-columns: minmax(min-content, 1fr) minmax(0, calc(2 * var(--page-width) + 62px)) 1fr;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+.tools-left .tool-bar {
+  width: 180px; max-height: calc(100% - 24px); overflow-y: auto;
+  margin: auto 0 auto clamp(16px, 2cqw, 36px);
+  flex-direction: column; align-items: stretch; gap: 3px;
+  padding: 8px; background: var(--paper);
+  border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: 0 2px 5px #2117320a;
+}
+.tools-left .tool-bar button, .tools-left .cover-color {
+  justify-content: flex-start; gap: 11px; padding: 0 12px;
+  min-height: 42px; font-size: 13px; flex: none;
+}
+.tools-left .cover-color {
+  display: flex; align-items: center; border-radius: 8px;
+  position: relative; cursor: pointer; transition: background-color .16s, color .16s;
+}
+.cover-color::before {
+  content: ""; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--binder-color); border: 1px solid #0002;
+  box-shadow: 0 0 0 1px var(--paper), 0 0 0 2px var(--line);
+}
+#quickCoverColor { position: absolute; inset: 0; opacity: 0; margin: 0; height: 100%; cursor: pointer }
+.cover-color:hover { background: var(--wash); color: var(--accent) }
+.cover-color:focus-within { outline: 3px solid var(--accent); outline-offset: 2px }
+.tools-left #toggleCatalogBtn { margin: 5px 0 0; gap: 8px; justify-content: center; padding: 0 6px }
+.tools-left #binderViewport, .tools-left .page-nav { grid-column: 2 }
+.page-nav .view-options { margin: 0 0 0 12px }
 
 /* Fichário e lombada */
 #binderViewport {
@@ -181,8 +216,7 @@ main {
 }
 #binderOuterCover { margin: auto; width: 100%; min-width: 0; display: flex; justify-content: center }
 #binderSpreadContainer {
-  --tint: var(--binder-color);
-  --frame: color-mix(in srgb, var(--tint) 44%, #181627);
+  --frame: color-mix(in srgb, var(--binder-color) 44%, #181627);
   display: grid;
   width: min(100%,var(--page-width));
   position: relative;
@@ -193,7 +227,7 @@ main {
   border: 5px solid var(--frame);
   border-radius: 17px;
 }
-[data-theme="charizard"] #binderSpreadContainer { --tint: var(--cover-default); --frame: #2a2144 }
+[data-theme="charizard"] #binderSpreadContainer { --frame: #2a2144 }
 #binderSpreadContainer.spread { width: min(100%, 2 * var(--page-width) + 14px); grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px }
 .spine {
   position: absolute; z-index: 3; pointer-events: none;
@@ -212,11 +246,9 @@ main {
   box-shadow: 0 1px 1px #ffffff66, 0 -1px 2px #0009;
 }
 .spine i::after { left: auto; right: -4px }
-/* As cores muito claras precisam de contraste com as letras brancas. */
 .cover-shell, .shelf-cover {
-  background-color: var(--tint);
-  background-color: oklch(from var(--tint) min(l, .48) c h);
-  color: white;
+  background-color: var(--binder-color);
+  color: var(--cover-ink);
 }
 .cover-shell {
   container: cover / size; position: relative;
@@ -229,17 +261,20 @@ main {
 }
 .cover-paper::after {
   content: ""; position: absolute; inset: 8px; border-radius: 7px 2px 2px 7px;
-  border: 1px dashed #ffffff38; pointer-events: none;
+  border: 1px dashed color-mix(in srgb, var(--cover-ink) 22%, transparent); pointer-events: none;
 }
 .cover-heading { width: 88%; margin-block: auto }
-.cover-seal { display: flex; justify-content: center; margin-bottom: 4cqw; color: #ffffffcf }
+.cover-seal { display: flex; justify-content: center; margin-bottom: 4cqw }
+.cover-seal, .shelf-cover svg { color: color-mix(in srgb, var(--cover-ink) 81%, transparent) }
 .cover-seal svg { width: 9cqw; height: 9cqw }
 .cover-title { word-spacing: .055em; font-size: max(5.5cqw,var(--title-size)); letter-spacing: -.045em; line-height: 1.13; text-wrap: balance; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; padding-bottom: .12em }
-.cover-heading p { color: #ffffffcf; text-transform: uppercase; font-weight: 650; font-size: 2.65cqw; letter-spacing: .32em; margin-top: 2.7cqw }
+.cover-heading p { color: inherit; text-transform: uppercase; font-weight: 650; font-size: 2.65cqw; letter-spacing: .32em; margin-top: 2.7cqw }
 .cover-counts { width: 83%; display: grid; position: relative; grid-template-columns: repeat(3,1fr); margin-bottom: 8.6% }
-.cover-counts span { font-size: max(11px,2.95cqw); color: #ffffffe0; line-height: 1.35; font-weight: 500 }
-.cover-counts span + span { border-left: 1px solid #ffffff40 }
-.cover-counts strong { display: block; font: 750 6.2cqw/1.12 var(--display); color: white; margin-bottom: 1.2cqw }
+.cover-counts span { font-size: max(11px,2.95cqw); line-height: 1.35; font-weight: 500 }
+.cover-counts span + span { border-left: 1px solid color-mix(in srgb, var(--cover-ink) 25%, transparent) }
+.cover-counts strong { display: block; font: 750 6.2cqw/1.12 var(--display); color: var(--cover-ink); margin-bottom: 1.2cqw }
+[data-theme="charizard"] .cover-heading p { color: #ffffffcf }
+[data-theme="charizard"] .cover-counts span { color: #ffffffe0 }
 .sheet {
   --sheet: #262536;
   --slot: #343344;
@@ -328,6 +363,11 @@ main {
   .opening-spread .cover-counts { margin: 0 }
   .opening-spread .cover-counts strong { font-size: 5cqw; margin-bottom: .5cqw }
 }
+@container workspace (width < 900px) {
+  .tools-left .tool-bar { width: 62px; margin-left: 12px }
+  .tools-left .tool-bar button, .tools-left .cover-color { justify-content: center; padding: 0 }
+  .tools-left .tool-bar span { display: none }
+}
 @container workspace (width < 780px) {
   .tool-bar { width: calc(100% - 28px); gap: 3px }
   .view-options button span { display: none }
@@ -353,7 +393,7 @@ main {
   }
   .opening-spread .cover-shell { border-radius: 10px 10px 3px 3px; aspect-ratio: 2.55 }
   .sheet-footer { padding-block: 7px }
-  .page-nav button { min-height: 44px; min-width: 44px }
+  .page-nav > button { min-height: 44px; min-width: 44px }
 }
 @container workspace (width < 380px) {
   #toggleCatalogBtn span span { display: none }
@@ -536,7 +576,7 @@ summary::-webkit-details-marker { display: none }
   height: 126px; display: flex; align-items: center; justify-content: center;
   border-radius: 6px; margin-bottom: 14px;
 }
-.shelf-cover svg { width: 44px; height: 44px; color: #ffffffcf }
+.shelf-cover svg { width: 44px; height: 44px }
 #shelfItems strong { display: block; padding-right: 34px; font: 800 20px/1.3 var(--display); letter-spacing: -.03em }
 #shelfItems small,.collection-summary { color: var(--muted); font-weight: 450; font-size: 13px; margin-top: 4px }
 #shelfItems progress { display: block; width: 100%; margin: 14px 0 6px; height: 6px; border: 0; background: var(--line) }
@@ -728,7 +768,7 @@ dd { font-weight: 600; margin-top: 3px }
 }
 @media print {
   .mast,.tool-bar,.page-nav,#catalogDrawer,.spine,#toastContainer { display: none }
-  body,main,.studio-workspace,#binderViewport,#binderOuterCover { display: block; overflow: visible; height: auto; background: white; padding: 0 }
+  body,main,.tools-left,.studio-workspace,#binderViewport,#binderOuterCover { display: block; overflow: visible; height: auto; background: white; padding: 0 }
   #binderSpreadContainer,#binderSpreadContainer.spread { width: auto; display: block; border: none; box-shadow: none }
   .sheet,.cover-shell { break-after: page }
   .pocket-grid { grid-template-columns: repeat(var(--columns),var(--print-w)); gap: var(--print-gap) }

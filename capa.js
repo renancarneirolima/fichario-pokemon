@@ -1,3 +1,25 @@
+// O tema inicial mantém o violeta da interface sem alterar os dados salvos.
+export function coverColor(themeId, color) {
+  return themeId === 'charizard' || !/^#[0-9a-f]{6}$/i.test(color) ? '#483180' : color;
+}
+
+// Escolhe a tinta com maior contraste WCAG, preservando o tom exato da capa.
+export function coverInk(color) {
+  const [r, g, b] = color.slice(1).match(/../g).map(hex => {
+    const channel = parseInt(hex, 16) / 255;
+    return channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4;
+  });
+  const luminance = .2126 * r + .7152 * g + .0722 * b;
+  return (luminance + .05) / .05 > 1.05 / (luminance + .05) ? 'black' : 'white';
+}
+
+export function applyCoverColor(element, binder) {
+  const color = coverColor(binder.themeId, binder.binderColor);
+  element.style.setProperty('--binder-color', color);
+  element.style.setProperty('--cover-ink', coverInk(color));
+  return color;
+}
+
 export const CoverEditor = {
   mount(host, state, counts) {
     const section = document.createElement('section');

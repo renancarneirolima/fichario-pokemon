@@ -26,12 +26,15 @@ import {
   escapeHtml,
 } from './texto.js';
 import {
+  applyCoverColor,
   CoverEditor,
 } from '../capa.js';
 
 export function updateCssVariables() {
   const root = document.documentElement;
-  root.style.setProperty('--binder-color', state.binderColor);
+  const color = applyCoverColor(root, state);
+  document.getElementById('quickCoverColor').value = color;
+  document.getElementById('customBinderColorPicker').value = color;
   root.style.setProperty('--binder-stitch', state.binderStitch);
   root.style.setProperty('--columns', state.cols);
   root.style.setProperty('--rows', state.rows);
@@ -58,7 +61,6 @@ export function renderBinder(withAnimation) {
   document.getElementById('totalCapacityBadge').textContent = maxSlots + (maxSlots === 1 ? ' bolso total' : ' bolsos totais');
   document.getElementById('customColsInput').value = state.cols;
   document.getElementById('customRowsInput').value = state.rows;
-  document.getElementById('customBinderColorPicker').value = state.binderColor;
   document.getElementById('collectionModeToggle').checked = !!state.collectionMode;
   document.getElementById('showCardNamesToggle').checked = !!state.showCardNames;
   // Contadores de cartas dentro das páginas ativas do fichário

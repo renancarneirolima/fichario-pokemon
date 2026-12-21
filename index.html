@@ -67,8 +67,12 @@
           <button id="view2PageBtn" title="Fichário aberto" aria-label="2 páginas"><svg aria-hidden="true"><use href="#book"/></svg><span>2 páginas</span></button>
         </div>
         <button id="organizeBtn" popovertarget="organizeMenu" title="Organizar" aria-label="Organizar"><svg aria-hidden="true"><use href="#sort"/></svg><span>Organizar</span></button>
-        <button id="toggleCustomizeBtn" title="Ajustes" aria-label="Ajustes"><svg aria-hidden="true"><use href="#tune"/></svg><span>Ajustes</span></button>
-        <button id="toggleCatalogBtn" class="primary" aria-label="Cartas" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#plus"/></svg><span><span>Adicionar </span>cartas</span></button>
+        <button id="toggleCustomizeBtn" title="Ajustes" aria-label="Ajustes" aria-haspopup="dialog" aria-controls="binderSettings"><svg aria-hidden="true"><use href="#tune"/></svg><span>Ajustes</span></button>
+        <label class="cover-color" title="Cor da capa">
+          <input type="color" id="quickCoverColor" aria-label="Cor da capa">
+          <span>Cor da capa</span>
+        </label>
+        <button id="toggleCatalogBtn" class="primary" aria-label="Adicionar cartas" title="Adicionar cartas" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#plus"/></svg><span><span>Adicionar </span>cartas</span></button>
       </nav>
       <div id="binderViewport" tabindex="-1">
         <div id="binderOuterCover">

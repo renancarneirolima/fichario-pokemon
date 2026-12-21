@@ -1,4 +1,4 @@
-import { CoverEditor } from '../capa.js';
+import { applyCoverColor, coverColor, CoverEditor } from '../capa.js';
 import {
   BINDER_THEMES,
   baseKey,
@@ -164,7 +164,7 @@ document.getElementById('allBinders').onclick = () => {
     const cover = document.createElement('span');
     cover.className = 'shelf-cover';
     cover.innerHTML = '<svg aria-hidden="true"><use href="#ball"/></svg>';
-    cover.style.setProperty('--tint', binder.themeId === 'charizard' ? 'var(--cover-default)' : binder.binderColor);
+    applyCoverColor(cover, binder);
     if (key === storageKey) button.setAttribute('aria-current', 'true');
     button.append(cover, title, info, progress, summary);
     button.onclick = () => openBinder(key === baseKey ? '' : key.slice(shelfPrefix.length));
@@ -341,7 +341,7 @@ export function renderThemeButtons() {
     btn.type = 'button';
     btn.dataset.themeId = theme.id;
     btn.className = 'theme-swatch-btn';
-    btn.style.setProperty('--swatch', theme.id === 'charizard' ? 'var(--cover-default)' : theme.color);
+    btn.style.setProperty('--swatch', coverColor(theme.id, theme.color));
     btn.textContent = theme.name;
     btn.addEventListener('click', function () {
       state.themeId = theme.id;
@@ -628,7 +628,26 @@ export function bindAllEvents() {
   bindDialogControls();
 }
 
+// O mesmo seletor acompanha a ordem visual de navegação por teclado.
+function bindToolLayout() {
+  const desktop = matchMedia('(min-width: 901px) and (hover: hover), (min-width: 901px) and (min-height: 540px)');
+  const main = document.querySelector('main');
+  const tools = main.querySelector('.tool-bar');
+  const views = main.querySelector('.view-options');
+  const pages = main.querySelector('.page-nav');
+  function arrange() {
+    const focused = document.activeElement;
+    main.classList.toggle('tools-left', desktop.matches);
+    if (desktop.matches) pages.append(views);
+    else tools.prepend(views);
+    if (views.contains(focused)) focused.focus({ preventScroll: true });
+  }
+  desktop.addEventListener('change', arrange);
+  arrange();
+}
+
 function bindBinderControls() {
+  bindToolLayout();
   window.addEventListener('binder-backup-request', exportCollectionJson);
   bindPageOrganizer();
   // Título editável em tempo real
@@ -705,8 +724,8 @@ function bindBinderControls() {
       setBinderTotalPages(target);
     });
   });
-  // Seletor livre de cor da capa
-  document.getElementById('customBinderColorPicker').addEventListener('input', function (e) {
+  // O atalho lateral e os ajustes editam a mesma cor do fichário.
+  function changeCoverColor(e) {
     state.themeId = 'custom';
     state.binderColor = e.target.value;
     state.binderStitch = 'rgba(255, 255, 255, 0.42)';
@@ -714,7 +733,9 @@ function bindBinderControls() {
     updateCssVariables();
     syncControlButtonsUI();
     saveState();
-  });
+  }
+  document.getElementById('customBinderColorPicker').addEventListener('input', changeCoverColor);
+  document.getElementById('quickCoverColor').addEventListener('input', changeCoverColor);
   // Cor de fundo da folha plástica
   document.querySelectorAll('.sheet-style-btn').forEach((btn) => {
     btn.addEventListener('click', function () {
