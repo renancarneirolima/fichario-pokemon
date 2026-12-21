@@ -17,6 +17,7 @@ import {
   normalizeSearch,
   setCardImage,
   setCatalogImage,
+  toggleFilterPopover,
 } from './catalogo.js';
 import {
   findNextEmptySlotIndex,
@@ -61,7 +62,7 @@ export function openFillMasterSetDialog() {
     message: 'Adicionar coloca as ' + count + ' cartas de “' + setName +
       '” após o último bolso ocupado e mantém o nome do fichário. Substituir apaga todas as cartas atuais e muda o nome para “Master Set — ' + setName + '”.',
     showFillOptions: true,
-    confirmLabel: 'Preencher ' + count + ' Cartas',
+    confirmLabel: 'Preencher ' + count + ' cartas',
     onConfirm: function () {
       const modeRadio = document.querySelector('input[name="fillModeRadio"]:checked');
       const ownedRadio = document.querySelector('input[name="fillOwnedRadio"]:checked');
@@ -105,7 +106,7 @@ export async function openInspectModal(slotIndex) {
   if (!card) return;
   ui.inspectingSlotIndex = slotIndex;
   const modal = document.getElementById('cardInspectModal');
-  modal.classList.remove('hidden');
+  modal.showModal();
   await populateInspectModal(slotIndex);
 }
 export async function populateInspectModal(slotIndex) {
@@ -135,7 +136,11 @@ export async function populateInspectModal(slotIndex) {
   document.getElementById('inspectPrevCardBtn').classList.toggle('opacity-40', findAdjacentOccupiedSlot(slotIndex, -1) === null);
   document.getElementById('inspectNextCardBtn').classList.toggle('opacity-40', findAdjacentOccupiedSlot(slotIndex, 1) === null);
   // Busca detalhes ricos da carta na TCGdex (HP, Raridade, Tipos, Ilustrador, Ataques)
-  if (!card.id) return;
+  if (!card.id) {
+    document.getElementById('inspectTypesField').textContent = '—';
+    document.getElementById('inspectIllustratorField').textContent = '—';
+    return;
+  }
   const cacheKey = ui.lang + ':' + card.id;
   let detail = ui.cardDetailsCache[cacheKey];
   if (!detail) {
@@ -153,11 +158,10 @@ export async function populateInspectModal(slotIndex) {
     }
   }
   // Garante que o usuário ainda está inspecionando este mesmo bolso
-  if (ui.inspectingSlotIndex !== slotIndex || !detail) {
-    if (!detail) {
-      document.getElementById('inspectTypesField').textContent = '-';
-      document.getElementById('inspectIllustratorField').textContent = '-';
-    }
+  if (ui.inspectingSlotIndex !== slotIndex) return;
+  if (!detail) {
+    document.getElementById('inspectTypesField').textContent = '-';
+    document.getElementById('inspectIllustratorField').textContent = '-';
     return;
   }
   if (detail.category) {
@@ -197,29 +201,27 @@ export async function populateInspectModal(slotIndex) {
     document.getElementById('inspectAttacksBox').classList.remove('hidden');
     detail.attacks.forEach((atk) => {
       const row = document.createElement('div');
-      row.className = 'bg-slate-900/90 border border-slate-800 rounded-xl p-2';
+      row.className = 'attack';
       row.innerHTML =
-        '<div class="flex items-center justify-between font-bold text-amber-300">' +
+        '<div class="flex items-center justify-between font-semibold">' +
           '<span>' + escapeHtml(atk.name || 'Ataque') + '</span>' +
-          (atk.damage ? '<span class="text-white">' + escapeHtml(String(atk.damage)) + '</span>' : '') +
+          (atk.damage ? '<span>' + escapeHtml(String(atk.damage)) + '</span>' : '') +
         '</div>' +
-        (atk.effect ? '<p class="text-[11px] text-slate-400 mt-0.5 leading-snug">' + escapeHtml(atk.effect) + '</p>' : '');
+        (atk.effect ? '<p>' + escapeHtml(atk.effect) + '</p>' : '');
       attacksList.appendChild(row);
     });
   } else if (detail.effect) {
     document.getElementById('inspectAttacksBox').classList.remove('hidden');
-    attacksList.innerHTML = '<p class="text-slate-300 text-xs leading-relaxed">' + escapeHtml(detail.effect) + '</p>';
+    attacksList.innerHTML = '<p>' + escapeHtml(detail.effect) + '</p>';
   }
 }
 export function updateInspectOwnedButtonUI(isOwned) {
   const btn = document.getElementById('inspectToggleOwnedBtn');
-  if (isOwned) {
-    btn.className = 'flex-1 py-2.5 px-4 rounded-xl font-bold text-xs sm:text-sm bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center justify-center gap-2 shadow';
-    btn.innerHTML = '<i class="fa-solid fa-circle-check"></i><span>Tenho na Coleção (Clique p/ Falta)</span>';
-  } else {
-    btn.className = 'flex-1 py-2.5 px-4 rounded-xl font-bold text-xs sm:text-sm bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-400/50 transition flex items-center justify-center gap-2';
-    btn.innerHTML = '<i class="fa-regular fa-circle"></i><span>Marcada como Falta (Clique p/ Tenho)</span>';
-  }
+  btn.setAttribute('aria-pressed', isOwned);
+  btn.title = isOwned ? 'Marcar como falta' : 'Marcar como tenho';
+  btn.innerHTML = isOwned
+    ? '<svg aria-hidden="true"><use href="#check"/></svg>Tenho na coleção'
+    : 'Não tenho';
 }
 export function findAdjacentOccupiedSlot(fromIndex, direction) {
   let i = fromIndex + direction;
@@ -230,14 +232,17 @@ export function findAdjacentOccupiedSlot(fromIndex, direction) {
   return null;
 }
 export function closeInspectModal() {
-  document.getElementById('cardInspectModal').classList.add('hidden');
+  document.getElementById('cardInspectModal').close();
+  document.querySelector('[data-slot-index="' + ui.inspectingSlotIndex + '"] .pocket-target')?.focus({preventScroll:true});
   ui.inspectingSlotIndex = null;
 }
 // Física de inclinação 3D e reflexo holográfico no modal
 export function setup3DCardInteractions() {
   const stage = document.getElementById('inspect3DStage');
   const cardEl = document.getElementById('inspect3DCard');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   function handleMove(clientX, clientY) {
+    if (reduce.matches) return;
     const rect = stage.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const x = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
@@ -256,7 +261,7 @@ export function setup3DCardInteractions() {
   });
   stage.addEventListener('mouseleave', reset3DTilt);
   stage.addEventListener('touchmove', function (e) {
-    if (e.touches && e.touches[0]) {
+    if (!reduce.matches && e.touches && e.touches[0]) {
       e.preventDefault();
       handleMove(e.touches[0].clientX, e.touches[0].clientY);
     }
@@ -277,32 +282,24 @@ export function openCustomDialog(opts) {
   const modal = document.getElementById('customDialogModal');
   document.getElementById('dialogTitle').textContent = opts.title || 'Confirmar';
   document.getElementById('dialogMessage').textContent = opts.message || '';
+  document.getElementById('dialogConfirmBtn').classList.toggle('destructive', !!opts.destructive);
   document.getElementById('dialogConfirmBtn').textContent = opts.confirmLabel || 'Confirmar';
   document.getElementById('dialogFillOptions').classList.toggle('hidden', !opts.showFillOptions);
   ui.dialogCallback = opts.onConfirm || null;
-  modal.classList.remove('hidden');
+  modal.showModal();
 }
 export function closeCustomDialog() {
-  document.getElementById('customDialogModal').classList.add('hidden');
+  document.getElementById('customDialogModal').close();
   ui.dialogCallback = null;
 }
 export function showToast(message, type) {
   const container = document.getElementById('toastContainer');
   const toast = document.createElement('div');
-  const palette =
-    type === 'error'
-      ? 'bg-rose-950/95 border-rose-500/60 text-rose-200'
-      : type === 'info'
-      ? 'bg-slate-900/95 border-sky-500/50 text-sky-200'
-      : 'bg-slate-900/95 border-emerald-500/50 text-emerald-200';
-  const icon =
-    type === 'error'
-      ? 'fa-circle-exclamation text-rose-400'
-      : type === 'info'
-      ? 'fa-circle-info text-sky-400'
-      : 'fa-circle-check text-emerald-400';
-  toast.className = 'px-4 py-2.5 rounded-2xl border shadow-xl backdrop-blur-md text-xs font-semibold flex items-center gap-2 transition-all duration-300 ' + palette;
-  toast.innerHTML = '<i class="fa-solid ' + icon + '"></i><span>' + escapeHtml(message) + '</span>';
+  toast.className = 'toast ' + type;
+  toast.textContent = message;
+  // Avisos também ficam visíveis dentro dos diálogos da camada superior.
+  const active = document.querySelector('dialog:modal');
+  (active || document.body).append(container);
   container.appendChild(toast);
   setTimeout(() => {
     toast.style.opacity = '0';
@@ -311,7 +308,26 @@ export function showToast(message, type) {
   }, 2600);
 }
 
-export const picker = document.getElementById('picker');
+const picker = document.getElementById('picker');
+const drawer = document.getElementById('catalogDrawer');
+const compact = matchMedia('(max-width: 900px)');
+
+function syncDrawer() {
+  const modal = !drawer.hidden && compact.matches;
+  document.querySelector('main').inert = modal;
+  document.querySelector('.mast').inert = modal;
+  if (modal) {
+    drawer.setAttribute('role', 'dialog');
+    drawer.setAttribute('aria-modal', 'true');
+  } else {
+    drawer.removeAttribute('role');
+    drawer.removeAttribute('aria-modal');
+  }
+}
+compact.addEventListener('change', syncDrawer);
+document.getElementById('cardInspectModal').oncancel = closeInspectModal;
+document.getElementById('customDialogModal').oncancel = closeCustomDialog;
+
 const field = name => document.getElementById('picker' + name);
 const chosen = new Map();
 let matches = [], shown = 0;
@@ -319,7 +335,12 @@ let matches = [], shown = 0;
 export function toggleCatalogDrawer(forceState) {
   if (forceState === true && picker.open) return;
   if (forceState === false || picker.open) {
-    document.getElementById('catalogDrawer').classList.add('translate-x-full','lg:hidden');
+    if (!drawer.hidden) {
+      if (ui.filterPopoverOpen) toggleFilterPopover(false);
+      drawer.hidden = true;
+      syncDrawer();
+      document.getElementById('toggleCatalogBtn').focus();
+    }
     if (picker.open) picker.close();
     return;
   }
@@ -336,8 +357,10 @@ export function toggleCatalogDrawer(forceState) {
   field('Query').focus();
 }
 picker.onclose = () => {
+  const slot = ui.selectedSlotIndex;
   ui.selectedSlotIndex = null;
   renderBinder(false);
+  if (slot !== null && drawer.hidden) document.querySelector('[data-slot-index="' + slot + '"] .pocket-target')?.focus({preventScroll:true});
 };
 field('Close').onclick = field('Cancel').onclick = () => picker.close();
 
@@ -373,6 +396,7 @@ function searchPicker() {
   shown = 0;
   field('Grid').replaceChildren();
   field('Scroll').scrollTop = 0;
+  field('Scroll').classList.toggle('no-matches', !matches.length);
   field('Hint').textContent = query.length < 3 ? 'Digite pelo menos 3 caracteres para ver as cartas.' :
     matches.length ? matches.length + ' resultados' : 'Nenhuma carta encontrada.';
   moreResults();
@@ -381,6 +405,7 @@ function moreResults(batchSize = 9) {
   for (const card of matches.slice(shown, shown + batchSize)) {
     const button = document.createElement('button');
     const image = document.createElement('img');
+    button.setAttribute('aria-label', card.name + ' #' + displayCardNumber(card.localId) + ' · ' + card.setName);
     image.loading = 'lazy';
     image.alt = '';
     setCatalogImage(button, image, card, field('Lang').value, () => {
@@ -393,7 +418,9 @@ function moreResults(batchSize = 9) {
     });
     const detail = document.createElement('small');
     detail.textContent = '#' + displayCardNumber(card.localId) + ' · ' + card.setName;
-    button.append(image,document.createTextNode(card.name),detail);
+    const name = document.createElement('strong');
+    name.textContent = card.name;
+    button.append(image,name,detail);
     button.onclick = () => {
       const prompt = document.getElementById('ownershipDialog');
       prompt.returnValue = '';
@@ -425,7 +452,9 @@ function renderChosen() {
   for (const [key,item] of chosen) {
     total += item.count;
     const row = document.createElement('div');
-    row.textContent = item.card.name + ' #' + displayCardNumber(item.card.localId) + ' · ' + (item.owned ? 'Tenho' : 'Não tenho') + ' ×' + item.count;
+    const label = document.createElement('span');
+    row.append(label);
+    label.textContent = item.card.name + ' #' + displayCardNumber(item.card.localId) + ' · ' + (item.owned ? 'Tenho' : 'Não tenho') + ' ×' + item.count;
     for (const delta of [-1,1]) {
       const control = document.createElement('button');
       control.textContent = delta < 0 ? '−' : '+';
@@ -443,7 +472,9 @@ function renderChosen() {
 field('Advanced').onclick = () => {
   if (chosen.size) {field('Message').textContent = 'Conclua a seleção antes de abrir o catálogo avançado.'; return;}
   picker.close();
-  document.getElementById('catalogDrawer').classList.remove('translate-x-full','lg:hidden');
+  drawer.hidden = false;
+  syncDrawer();
+  document.getElementById('catalogSearchInput').focus();
   fetchCatalogCards(true);
 };
 field('Add').onclick = () => {

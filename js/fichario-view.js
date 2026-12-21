@@ -33,13 +33,11 @@ export function updateCssVariables() {
   const root = document.documentElement;
   root.style.setProperty('--binder-color', state.binderColor);
   root.style.setProperty('--binder-stitch', state.binderStitch);
-  // Base responsiva ao número de colunas e tamanho de tela
-  const isMobile = window.innerWidth < 640;
-  let basePx = isMobile ? 96 : 134;
-  if (state.cols >= 5) basePx = isMobile ? 72 : 104;
-  else if (state.cols === 4) basePx = isMobile ? 82 : 118;
-  else if (state.cols <= 2) basePx = isMobile ? 120 : 158;
-  root.style.setProperty('--base-slot-w', basePx + 'px');
+  root.style.setProperty('--columns', state.cols);
+  root.style.setProperty('--rows', state.rows);
+  root.style.setProperty('--ratio', state.pocketW / state.pocketH);
+  root.style.setProperty('--gap', state.useGap ? Math.min(state.gutter * 2, 20) + 'px' : '0px');
+  root.dataset.theme = state.themeId;
 }
 
 export function renderBinder(withAnimation) {
@@ -55,10 +53,6 @@ export function renderBinder(withAnimation) {
   // Atualiza textos de topo e capa
   document.getElementById('formatTitle').textContent = state.title || 'Meu Fichário';
   document.getElementById('binderTitleInput').value = state.title;
-  document.getElementById('binderCoverTitle').textContent = state.title || 'Fichário Pokémon TCG';
-  document.getElementById('binderThemeBadgeIcon').textContent = state.themeIcon || '🔥';
-  document.getElementById('binderGridBadge').textContent =
-    'Grade ' + state.cols + '×' + state.rows + ' • ' + totalPages + (totalPages === 1 ? ' pág.' : ' págs.');
   document.getElementById('slotsPerPageBadge').textContent = spp + (spp === 1 ? ' bolso' : ' bolsos');
   document.getElementById('totalPagesInput').value = totalPages;
   document.getElementById('totalCapacityBadge').textContent = maxSlots + (maxSlots === 1 ? ' bolso total' : ' bolsos totais');
@@ -68,26 +62,15 @@ export function renderBinder(withAnimation) {
   document.getElementById('collectionModeToggle').checked = !!state.collectionMode;
   document.getElementById('showCardNamesToggle').checked = !!state.showCardNames;
   // Contadores de cartas dentro das páginas ativas do fichário
-  let totalCards = 0;
   let ownedCards = 0;
   let missingCards = 0;
   const limitCheck = Math.min(state.slots.length, maxSlots);
   for (let i = 0; i < limitCheck; i++) {
     const item = state.slots[i];
     if (item) {
-      totalCards++;
       if (item.owned === false) missingCards++;
       else ownedCards++;
     }
-  }
-  document.getElementById('statsCounterBadge').textContent = totalCards + '/' + maxSlots + ' bolsos';
-  document.getElementById('ownedCounterBadge').textContent = 'Tenho: ' + ownedCards;
-  const missingWrap = document.getElementById('missingCounterWrap');
-  if (missingCards > 0) {
-    missingWrap.classList.remove('hidden');
-    document.getElementById('missingCounterBadge').textContent = 'Falta: ' + missingCards;
-  } else {
-    missingWrap.classList.add('hidden');
   }
   // Destaca botões ativos de visualização e personalização
   syncControlButtonsUI();
@@ -97,15 +80,34 @@ export function renderBinder(withAnimation) {
   const endPage = Math.min(totalPages, opening ? 1 : state.currentPage + state.viewMode);
   const last = !coverOnly && endPage === totalPages;
   const next = document.getElementById('nextPageBtn');
-  document.getElementById('pageLabel').textContent = opening ? 'Capa e página 1' : coverOnly ? 'Capa' :
+  const label = document.getElementById('pageLabel');
+  label.textContent = opening ? 'Capa e página 1' : coverOnly ? 'Capa' :
     endPage === first ? 'Página ' + first : 'Páginas ' + first + '-' + endPage;
   document.getElementById('prevPageBtn').disabled = opening || coverOnly;
-  next.textContent = last ? '+' : '›';
+  label.insertAdjacentHTML('beforeend', '<svg aria-hidden="true"><use href="#grid"/></svg>');
+  next.innerHTML = '<svg aria-hidden="true"><use href="#' + (last ? 'plus' : 'right') + '"/></svg>';
+  next.title = last ? 'Criar página' : 'Próxima página';
   next.disabled = last && totalPages >= 200;
   next.setAttribute('aria-label', last ? 'Criar página' : 'Próxima página');
   const spread = document.getElementById('binderSpreadContainer');
-  spread.innerHTML = '';
-  spread.className = 'flex items-stretch justify-center relative finish-' + state.pocketFinish + (withAnimation ? ' page-animate' : '');
+  const focusSlot = document.activeElement?.closest('[data-slot-index]')?.dataset.slotIndex;
+  spread.replaceChildren();
+  spread.className = 'finish-' + state.pocketFinish;
+  const pair = opening || (state.viewMode === 2 && first < totalPages);
+  spread.classList.toggle('spread', pair);
+  if (pair) {
+    const spine = document.createElement('div');
+    spine.className = 'spine';
+    spine.setAttribute('aria-hidden', 'true');
+    spine.innerHTML = '<i></i><i></i><i></i>';
+    spread.append(spine);
+  }
+  // Animate the newly mounted page, keeping the spine in place.
+  spread.classList.toggle('page-animate', !!withAnimation);
+  if (withAnimation) document.getElementById('binderViewport').scrollTop = 0;
+  if (focusSlot) {
+    queueMicrotask(() => spread.querySelector('[data-slot-index="' + focusSlot + '"] .pocket-target')?.focus({preventScroll:true}));
+  }
   if (opening || coverOnly) {
     spread.classList.add(opening ? 'opening-spread' : 'cover-spread');
     CoverEditor.mount(spread,state,{maxSlots,ownedCards,missingCards});
@@ -118,10 +120,8 @@ export function renderBinder(withAnimation) {
     const leftPageEl = createBinderPageElement(state.currentPage, 'left');
     const rightPageIndex = state.currentPage + 1;
     if (rightPageIndex < totalPages) {
-      const spineEl = document.createElement('div'); spineEl.style.width = '10px';
       const rightPageEl = createBinderPageElement(rightPageIndex, 'right');
       spread.appendChild(leftPageEl);
-      spread.appendChild(spineEl);
       spread.appendChild(rightPageEl);
     } else {
       // Caso totalPages seja ímpar e o usuário esteja na última folha individual
@@ -139,20 +139,11 @@ function createBinderPageElement(pageIndex, side) {
       : state.sheetBg === 'transparent'
       ? 'sheet-transparent'
       : 'sheet-black';
-  const radiusClass =
-    side === 'left'
-      ? 'rounded-l-2xl rounded-r-md'
-      : side === 'right'
-      ? 'rounded-r-2xl rounded-l-md'
-      : 'rounded-2xl';
-  const pageEl = document.createElement('div');
-  pageEl.className = sheetClass + ' ' + radiusClass + ' p-2.5 sm:p-4 flex flex-col justify-between relative transition-colors';
+  const pageEl = document.createElement('section');
+  pageEl.className = 'sheet ' + sheetClass + ' ' + side;
+  pageEl.setAttribute('aria-label', 'Página ' + (pageIndex + 1));
   const gridEl = document.createElement('div');
   gridEl.className = 'pocket-grid';
-  gridEl.style.setProperty('--columns',state.cols);
-  gridEl.style.display = 'grid';
-  gridEl.style.gridTemplateColumns = 'repeat(' + state.cols + ', var(--slot-w))';
-  gridEl.style.gap = state.useGap ? state.gutter + 'px' : '0';
   for (let i = 0; i < spp; i++) {
     const slotIndex = startSlot + i;
     const slotWrap = createPocketSlotElement(slotIndex);
@@ -161,8 +152,7 @@ function createBinderPageElement(pageIndex, side) {
   pageEl.appendChild(gridEl);
   // Rodapé discreto da folha (Número da Página + Intervalo de Bolsos)
   const footer = document.createElement('div');
-  const textMutedClass = state.sheetBg === 'white' ? 'text-slate-500' : 'text-slate-400/80';
-  footer.className = 'mt-2.5 pt-1.5 border-t border-current/10 flex items-center justify-between text-[10px] font-medium ' + textMutedClass;
+  footer.className = 'sheet-footer';
   footer.innerHTML =
     '<span>Página ' + (pageIndex + 1) + '</span>' +
     '<span>Bolsos #' + (startSlot + 1) + '–' + (startSlot + spp) + '</span>';
@@ -172,40 +162,38 @@ function createBinderPageElement(pageIndex, side) {
 // Cria um bolso individual (ocupado com carta ou vazio)
 function createPocketSlotElement(slotIndex) {
   const card = state.slots[slotIndex] || null;
-  const container = document.createElement('div');
-  container.className = 'flex flex-col items-center';
-  container.style.width = 'var(--slot-w)';
   const pocket = document.createElement('div');
-  pocket.className = 'binder-pocket group cursor-pointer overflow-hidden flex items-center justify-center' +
+  pocket.className = 'binder-pocket' +
     (card ? ' has-card' : '') +
     (ui.selectedSlotIndex === slotIndex ? ' slot-targeted' : '') +
     (ui.lastAddedSlotIndex === slotIndex ? ' slot-just-added' : '');
   pocket.dataset.slotIndex = String(slotIndex);
+  const target = document.createElement('button');
+  target.type = 'button';
+  target.className = 'pocket-target';
+  target.setAttribute('aria-label', card
+    ? 'Ver ' + card.name + ', bolso ' + (slotIndex + 1)
+    : 'Adicionar carta ao bolso ' + (slotIndex + 1));
+  pocket.append(target);
   if (card) {
-    pocket.style.touchAction = 'none';
     const isMissing = state.collectionMode && card.owned === false;
     const img = document.createElement('img');
     img.draggable = false;
     setCardImage(img, card, 'low');
     img.loading = 'lazy';
-    img.className = 'w-[95%] h-[95%] object-contain rounded-[6px] pointer-events-none select-none transition-transform duration-200 group-hover:scale-[1.03]' +
-      (isMissing ? ' missing-card-visual' : '');
+    if (isMissing) img.className = 'missing-card-visual';
     pocket.appendChild(img);
     // Película plástica do bolso (Brilho, Fosco ou Holográfico)
     const sheen = document.createElement('div');
-    sheen.className = 'pocket-sheen absolute inset-0 pointer-events-none z-10 rounded-[inherit]';
+    sheen.className = 'pocket-sheen';
     pocket.appendChild(sheen);
     // Botão rápido Tenho / Falta no canto superior esquerdo
     const statusBtn = document.createElement('button');
     statusBtn.type = 'button';
     statusBtn.title = card.owned === false ? 'Faltando — clique para marcar como Tenho' : 'Tenho — clique para marcar como Falta';
-    if (card.owned === false) {
-      statusBtn.className = 'absolute top-1.5 left-1.5 z-20 px-1.5 py-0.5 rounded-md text-[9px] font-extrabold bg-slate-900/90 text-amber-300 border border-amber-400/50 shadow transition hover:bg-amber-400 hover:text-slate-950';
-      statusBtn.textContent = 'FALTA';
-    } else {
-      statusBtn.className = 'absolute top-1.5 left-1.5 z-20 w-5 h-5 rounded-full text-[10px] bg-emerald-500/90 text-white shadow flex items-center justify-center opacity-0 group-hover:opacity-100 transition hover:bg-emerald-400';
-      statusBtn.innerHTML = '<i class="fa-solid fa-check"></i>';
-    }
+    statusBtn.className = 'pocket-status' + (card.owned === false ? ' absent' : '');
+    if (card.owned === false) statusBtn.textContent = 'FALTA';
+    else statusBtn.innerHTML = '<svg aria-hidden="true"><use href="#check"/></svg>';
     statusBtn.addEventListener('click', function (e) {
       e.stopPropagation();
       card.owned = card.owned === false ? true : false;
@@ -217,7 +205,7 @@ function createPocketSlotElement(slotIndex) {
     // Badge de variante (HOLO, REV, etc.) caso definido
     if (card.variant) {
       const varBadge = document.createElement('span');
-      varBadge.className = 'absolute bottom-1.5 right-1.5 z-20 px-1.5 py-0.5 rounded bg-purple-600/90 text-[8px] font-extrabold text-white shadow pointer-events-none';
+      varBadge.className = 'variant';
       varBadge.textContent = card.variant;
       pocket.appendChild(varBadge);
     }
@@ -225,8 +213,8 @@ function createPocketSlotElement(slotIndex) {
     const removeBtn = document.createElement('button');
     removeBtn.type = 'button';
     removeBtn.title = 'Remover carta deste bolso';
-    removeBtn.className = 'absolute top-1.5 right-1.5 z-20 w-5 h-5 rounded-full bg-rose-600/90 hover:bg-rose-500 text-white text-[10px] shadow flex items-center justify-center opacity-0 group-hover:opacity-100 transition';
-    removeBtn.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+    removeBtn.className = 'remove-card';
+    removeBtn.innerHTML = '<svg aria-hidden="true"><use href="#close"/></svg>';
     removeBtn.addEventListener('click', function (e) {
       e.stopPropagation();
       state.slots[slotIndex] = null;
@@ -241,18 +229,8 @@ function createPocketSlotElement(slotIndex) {
       openInspectModal(slotIndex);
     });
   } else {
-    // Bolso Vazio
-    const emptyInner = document.createElement('div');
-    const emptyColor = state.sheetBg === 'white' ? 'text-slate-400' : 'text-slate-500/70';
-    emptyInner.className = 'flex flex-col items-center justify-center gap-1 pointer-events-none transition group-hover:scale-110 ' + emptyColor;
-    emptyInner.innerHTML =
-      '<i class="fa-solid fa-plus text-xs opacity-60 group-hover:opacity-100 group-hover:text-amber-400"></i>' +
-      '<span class="text-[9px] font-semibold opacity-65">#' + (slotIndex + 1) + '</span>';
-    pocket.appendChild(emptyInner);
-    const sheen = document.createElement('div');
-    sheen.className = 'pocket-sheen absolute inset-0 pointer-events-none z-10 rounded-[inherit]';
-    pocket.appendChild(sheen);
-    // Clicar em um bolso vazio seleciona-o para receber a próxima carta clicada no catálogo
+    target.innerHTML = '<span class="pocket-number">' + String(slotIndex+1).padStart(2,'0') +
+      '</span><svg aria-hidden="true"><use href="#plus"/></svg>';
     pocket.addEventListener('click', function () {
       ui.selectedSlotIndex = slotIndex;
       toggleCatalogDrawer(true);
@@ -271,7 +249,6 @@ function createPocketSlotElement(slotIndex) {
     pocket.classList.remove('drag-over');
     handleDropOnSlot(slotIndex);
   });
-  container.appendChild(pocket);
   // Rótulo de Nome + Número da Carta logo abaixo do bolso
   if (state.showCardNames && card) {
     const caption = document.createElement('div');
@@ -286,47 +263,23 @@ function createPocketSlotElement(slotIndex) {
         '</div>';
     pocket.appendChild(caption);
   }
-  return container;
+  return pocket;
 }
 // Sincroniza estado visual dos botões de personalização
 export function syncControlButtonsUI() {
   const v1 = document.getElementById('view1PageBtn');
   const v2 = document.getElementById('view2PageBtn');
-  if (state.viewMode === 1) {
-    v1.className = 'px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1.5 bg-amber-500 text-slate-950 shadow';
-    v2.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 text-slate-300 hover:text-white';
-  } else {
-    v2.className = 'px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1.5 bg-amber-500 text-slate-950 shadow';
-    v1.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 text-slate-300 hover:text-white';
+  v1.setAttribute('aria-pressed', state.viewMode === 1);
+  v2.setAttribute('aria-pressed', state.viewMode === 2);
+  const values = {
+    sheet: state.sheetBg, finish: state.pocketFinish, themeId: state.themeId,
+    pages: String(getTotalPages()), layout: state.cols + 'x' + state.rows
+  };
+  for (const btn of document.querySelectorAll('#binderSettings fieldset button')) {
+    for (const key of Object.keys(values)) {
+      if (key in btn.dataset) btn.setAttribute('aria-pressed', btn.dataset[key] === values[key]);
+    }
   }
-  const currentGridKey = state.cols + 'x' + state.rows;
-  document.querySelectorAll('.grid-preset-btn').forEach((btn) => {
-    const active = btn.dataset.grid === currentGridKey;
-    btn.classList.toggle('border-amber-400', active);
-    btn.classList.toggle('bg-amber-500/20', active);
-    btn.classList.toggle('text-amber-300', active);
-  });
-  document.querySelectorAll('.sheet-style-btn').forEach((btn) => {
-    const active = btn.dataset.sheet === state.sheetBg;
-    btn.classList.toggle('ring-2', active);
-    btn.classList.toggle('ring-sky-400', active);
-  });
-  document.querySelectorAll('.finish-style-btn').forEach((btn) => {
-    const active = btn.dataset.finish === state.pocketFinish;
-    btn.classList.toggle('ring-2', active);
-    btn.classList.toggle('ring-amber-400', active);
-  });
-  document.querySelectorAll('.theme-swatch-btn').forEach((btn) => {
-    const active = btn.dataset.themeId === state.themeId;
-    btn.classList.toggle('ring-2', active);
-    btn.classList.toggle('ring-white', active);
-  });
-  document.querySelectorAll('.pages-preset-btn').forEach((btn) => {
-    const active = parseInt(btn.dataset.pages, 10) === getTotalPages();
-    btn.classList.toggle('border-sky-400', active);
-    btn.classList.toggle('bg-sky-500/20', active);
-    btn.classList.toggle('text-sky-300', active);
-  });
 }
 
 export function normalizeCatalogCardForBinder(rawCard, ownedDefault) {
@@ -433,7 +386,7 @@ export function bindCardDragging(turnPage) {
     if (highlighted) highlighted.classList.add('drag-over');
     let next = 0;
     if (!target && hit && viewport.contains(hit)) {
-      const pages = spread.children;
+      const pages = spread.querySelectorAll('.sheet, .cover-shell');
       if (pages.length && drag.x < pages[0].getBoundingClientRect().left) next = -1;
       if (pages.length && drag.x > pages[pages.length - 1].getBoundingClientRect().right) next = 1;
     }
@@ -446,7 +399,8 @@ export function bindCardDragging(turnPage) {
     highlighted?.classList.remove('drag-over');
     highlighted = null;
     drag.ghost?.remove();
-    drag.pocket.classList.remove('opacity-50');
+    clearTimeout(drag.hold);
+    drag.pocket.classList.remove('opacity-50', 'lifted');
     const id = drag.id;
     drag = null;
     if (viewport.hasPointerCapture(id)) viewport.releasePointerCapture(id);
@@ -454,13 +408,24 @@ export function bindCardDragging(turnPage) {
 
   viewport.addEventListener('pointerdown', event => {
     const pocket = event.target.closest('.binder-pocket.has-card');
-    if (drag || !event.isPrimary || event.button !== 0 || !pocket || event.target.closest('button')) return;
+    if (drag || !event.isPrimary || event.button !== 0 || !pocket || event.target.closest('button:not(.pocket-target)')) return;
     drag = {id: event.pointerId, pocket, x: event.clientX, y: event.clientY, ghost: null};
+    // Em páginas roláveis, deslizar percorre a folha. Segurar inicia a troca.
+    if (event.pointerType === 'touch' && viewport.scrollHeight > viewport.clientHeight) {
+      drag.hold = setTimeout(() => {
+        drag.hold = null;
+        pocket.classList.add('lifted');
+      }, 270);
+    }
   });
+  viewport.addEventListener('touchmove', event => {
+    if (event.cancelable && drag && !drag.hold) event.preventDefault();
+  }, {passive:false});
   window.addEventListener('pointermove', event => {
     if (!drag || event.pointerId !== drag.id) return;
     if (!drag.ghost) {
       if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 6) return;
+      if (drag.hold) { finish(); return; }
       viewport.setPointerCapture(drag.id);
       const ghost = drag.pocket.querySelector('img').cloneNode();
       ghost.removeAttribute('class');

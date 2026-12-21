@@ -338,7 +338,7 @@ export function renderSetDropdownOptions(preserveVal, filterText) {
   const filteredSets = filterText
     ? allSets.filter((s) => (s.name && s.name.toLowerCase().includes(filterText)) || (s.id && s.id.toLowerCase().includes(filterText)))
     : allSets;
-  select.innerHTML = '<option value="">📚 Todas as Coleções (' + allSets.length + ')</option>';
+  select.innerHTML = '<option value="">Todas as coleções (' + allSets.length + ')</option>';
   filteredSets.forEach((setObj) => {
     const total = setObj.cardCount ? (setObj.cardCount.total || setObj.cardCount.official || '') : '';
     const opt = document.createElement('option');
@@ -367,24 +367,24 @@ function syncActiveFiltersIndicator() {
   const chips = [];
   if (ui.lang === 'en') {
     count++;
-    chips.push({ key: 'lang', label: '🇺🇸 EN' });
+    chips.push({ key: 'lang', label: 'EN' });
   }
   if (selectedSetId) {
     count++;
-    chips.push({ key: 'set', label: '📚 ' + findSetNameById(selectedSetId) });
+    chips.push({ key: 'set', label: findSetNameById(selectedSetId) });
   }
   if (ui.filterType) {
     count++;
     const tInfo = TYPE_API_VALUES[ui.filterType];
-    chips.push({ key: 'type', label: '⚡ ' + (tInfo ? tInfo.label : ui.filterType) });
+    chips.push({ key: 'type', label: (tInfo ? tInfo.label : ui.filterType) });
   }
   if (ui.filterRarity) {
     count++;
-    chips.push({ key: 'rarity', label: '💎 ' + (RARITY_LABELS[ui.filterRarity] || ui.filterRarity) });
+    chips.push({ key: 'rarity', label: (RARITY_LABELS[ui.filterRarity] || ui.filterRarity) });
   }
   if (ui.filterStatus !== 'all') {
     count++;
-    chips.push({ key: 'status', label: ui.filterStatus === 'owned' ? '✅ Já Tenho' : '⬜ Que Faltam' });
+    chips.push({ key: 'status', label: ui.filterStatus === 'owned' ? 'Já Tenho' : 'Que Faltam' });
   }
   const badge = document.getElementById('activeFiltersBadge');
   const filterBtn = document.getElementById('toggleFilterPopoverBtn');
@@ -392,13 +392,10 @@ function syncActiveFiltersIndicator() {
   if (count > 0) {
     badge.textContent = String(count);
     badge.classList.remove('hidden');
-    filterBtn.classList.add('border-amber-400', 'bg-amber-500/15', 'text-amber-300');
-    filterBtn.classList.remove('border-slate-700', 'bg-slate-800', 'text-slate-200');
   } else {
     badge.classList.add('hidden');
-    filterBtn.classList.remove('border-amber-400', 'bg-amber-500/15', 'text-amber-300');
-    filterBtn.classList.add('border-slate-700', 'bg-slate-800', 'text-slate-200');
   }
+  filterBtn.classList.toggle('filtered', count > 0);
   if (chips.length > 0) {
     chipsBar.innerHTML = '';
     chipsBar.classList.remove('hidden');
@@ -406,8 +403,8 @@ function syncActiveFiltersIndicator() {
     chips.forEach((chip) => {
       const pill = document.createElement('button');
       pill.type = 'button';
-      pill.className = 'px-2 py-0.5 rounded-full bg-amber-500/15 hover:bg-rose-500/20 border border-amber-500/40 hover:border-rose-400/50 text-[10px] font-semibold text-amber-200 hover:text-rose-200 flex items-center gap-1 transition max-w-[160px]';
-      pill.innerHTML = '<span class="truncate">' + escapeHtml(chip.label) + '</span><i class="fa-solid fa-xmark text-[9px] shrink-0"></i>';
+      pill.innerHTML = '<span class="truncate">' + escapeHtml(chip.label) + '</span><svg aria-hidden="true"><use href="#close"/></svg>';
+      pill.setAttribute('aria-label','Remover filtro ' + chip.label);
       pill.title = 'Remover filtro';
       pill.addEventListener('click', async function () {
         if (chip.key === 'lang') {
@@ -436,9 +433,7 @@ function syncActiveFiltersIndicator() {
   // Sincroniza visual dos botões de Status no popover
   document.querySelectorAll('.status-filter-btn').forEach((btn) => {
     const active = btn.dataset.statusFilter === ui.filterStatus;
-    btn.className = active
-      ? 'status-filter-btn py-1.5 px-2 rounded-xl border border-amber-400 bg-amber-500/20 text-amber-300 font-bold text-[11px] transition'
-      : 'status-filter-btn py-1.5 px-2 rounded-xl border border-slate-800 bg-slate-900 text-slate-300 font-semibold text-[11px] hover:border-slate-600 transition';
+    btn.setAttribute('aria-pressed', active);
   });
 }
 // Aplica filtro de status ("Já Tenho" / "Que Faltam") sobre um array de cartas
@@ -453,7 +448,7 @@ function applyStatusFilterToCards(cardsArray) {
 }
 
 export async function fetchCatalogCards(reset) {
-  if (document.getElementById('catalogDrawer').classList.contains('translate-x-full')) return;
+  if (document.getElementById('catalogDrawer').hidden) return;
   if (ui.catalogLoading && !reset) return;
   const version = ++catalogVersion;
   ui.catalogLoading = true;
@@ -586,17 +581,17 @@ function appendCatalogCardsDOM(cardsBatch) {
   const grid = document.getElementById('catalogGrid');
   const fragment = document.createDocumentFragment();
   cardsBatch.forEach((card) => {
-    const item = document.createElement('div');
-    item.className = 'group bg-slate-950/75 hover:bg-slate-800/90 border border-slate-800 hover:border-amber-400/60 rounded-2xl p-2 flex flex-col justify-between cursor-pointer transition shadow-sm';
+    const item = document.createElement('button');
+    item.setAttribute('aria-label', 'Adicionar ' + card.name + ' #' + displayCardNumber(card.localId) + ' · ' + card.setName);
     item.draggable = true;
-    const imgWrap = document.createElement('div');
-    imgWrap.className = 'relative aspect-[63/88] w-full rounded-xl overflow-hidden bg-slate-900 flex items-center justify-center';
+    const imgWrap = document.createElement('span');
+    imgWrap.className = 'card-image';
     const ownership = getCardBinderOwnershipStatus(card);
     if (ownership === 'owned') {
       const ownedTag = document.createElement('span');
-      ownedTag.className = 'absolute top-1.5 left-1.5 z-10 w-5 h-5 rounded-full bg-emerald-500/95 text-white text-[10px] flex items-center justify-center shadow pointer-events-none';
+      ownedTag.className = 'owned-tag';
       ownedTag.title = 'Você já possui esta carta no fichário';
-      ownedTag.innerHTML = '<i class="fa-solid fa-check"></i>';
+      ownedTag.innerHTML = '<svg aria-hidden="true"><use href="#check"/></svg>';
       imgWrap.appendChild(ownedTag);
     }
     const img = document.createElement('img');
@@ -612,29 +607,12 @@ function appendCatalogCardsDOM(cardsBatch) {
       if (!grid.childElementCount && ui.catalogHasMore) fetchCatalogCards(false);
     });
     img.loading = 'lazy';
-    img.className = 'w-full h-full object-contain group-hover:scale-105 transition-transform duration-200 pointer-events-none';
-    // Botão flutuante de adicionar ao fichário
-    const addOverlay = document.createElement('div');
-    addOverlay.className = 'absolute inset-0 bg-slate-950/35 opacity-0 group-hover:opacity-100 transition flex items-center justify-center';
-    addOverlay.innerHTML =
-      '<span class="w-8 h-8 rounded-full bg-amber-400 text-slate-950 font-bold flex items-center justify-center shadow-lg transform scale-90 group-hover:scale-100 transition">' +
-        '<i class="fa-solid fa-plus"></i>' +
-      '</span>';
-    imgWrap.appendChild(img);
-    imgWrap.appendChild(addOverlay);
-    // Nome e Número/Coleção sempre visíveis abaixo da foto
-    const meta = document.createElement('div');
-    meta.className = 'mt-1.5 text-center px-0.5';
-    meta.innerHTML =
-      '<div class="text-[11px] font-bold text-slate-100 truncate" title="' + escapeHtml(card.name) + '">' +
-        escapeHtml(card.name) +
-      '</div>' +
-      '<div class="text-[10px] text-slate-400 truncate">' +
-        (card.localId ? '#' + escapeHtml(displayCardNumber(card.localId)) : '') +
-        (card.setName ? (card.localId ? ' • ' : '') + escapeHtml(card.setName) : '') +
-      '</div>';
-    item.appendChild(imgWrap);
-    item.appendChild(meta);
+    imgWrap.append(img);
+    const name = document.createElement('strong');
+    name.textContent = name.title = card.name;
+    const meta = document.createElement('small');
+    meta.textContent = [card.localId ? '#' + displayCardNumber(card.localId) : '', card.setName].filter(Boolean).join(' · ');
+    item.append(imgWrap, name, meta);
     // Clique adiciona direto ao bolso selecionado ou próximo bolso livre
     item.addEventListener('click', function () {
       addCardToBinder(card);
@@ -660,19 +638,18 @@ export function toggleFilterPopover(forceState) {
   const btn = document.getElementById('toggleFilterPopoverBtn');
   popover.classList.toggle('hidden', !ui.filterPopoverOpen);
   btn.setAttribute('aria-expanded', String(ui.filterPopoverOpen));
+  if (ui.filterPopoverOpen) {
+    popover.scrollTop = 0;
+    document.getElementById('resetAllFiltersBtn').focus();
+  } else btn.focus();
 }
 export function switchCatalogLanguage(newLang) {
   if (ui.lang === newLang) return;
   ui.lang = newLang;
   const ptBtn = document.getElementById('langPtBtn');
   const enBtn = document.getElementById('langEnBtn');
-  if (newLang === 'pt') {
-    ptBtn.className = 'py-1.5 px-2 rounded-lg font-bold text-[11px] transition bg-emerald-600 text-white';
-    enBtn.className = 'py-1.5 px-2 rounded-lg font-bold text-[11px] transition text-slate-400 hover:text-white';
-  } else {
-    enBtn.className = 'py-1.5 px-2 rounded-lg font-bold text-[11px] transition bg-sky-600 text-white';
-    ptBtn.className = 'py-1.5 px-2 rounded-lg font-bold text-[11px] transition text-slate-400 hover:text-white';
-  }
+  ptBtn.setAttribute('aria-pressed', newLang === 'pt');
+  enBtn.setAttribute('aria-pressed', newLang === 'en');
   fetchCatalogCards(true);
 }
 export function setCatalogStatusFilter(newStatus) {

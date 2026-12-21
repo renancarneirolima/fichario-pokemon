@@ -1,3 +1,4 @@
+import { CoverEditor } from '../capa.js';
 import {
   BINDER_THEMES,
   baseKey,
@@ -38,7 +39,6 @@ import {
   findAdjacentOccupiedSlot,
   openCustomDialog,
   openFillMasterSetDialog,
-  picker,
   populateInspectModal,
   showToast,
   toggleCatalogDrawer,
@@ -49,16 +49,32 @@ import {
   exportCollectionJson,
   importCollectionJson,
 } from './exportacao.js';
-import {
-  escapeHtml,
-} from './texto.js';
 
 const appearanceKey = 'pokebinder_appearance';
 const root = document.documentElement;
 const appearanceControls = [];
 
+// SmoothUI Sun Moon (MIT). Geometry from ThemeToggle, animated with CSS.
+const appearanceButton = document.getElementById('appearanceBtn');
+const rays = Array.from({length: 8}, (_, index) =>
+  '<g transform="rotate(' + index * 45 + ' 12 12)"><path style="--delay:' + index * 25 +
+    'ms" d="M19.3 12h3"/></g>').join('');
+appearanceButton.innerHTML = `
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <mask id="moon-mask"><rect width="24" height="24" fill="white"/>
+      <circle class="cutout" cx="38" cy="4" r="9" fill="black"/></mask>
+    <circle class="disc" cx="12" cy="12" r="5" fill="currentColor" mask="url(#moon-mask)"/>
+    <g class="rays">${rays}</g>
+  </svg>`;
+function chooseAppearance(dark) {
+  applyAppearance(dark ? 'dark' : 'light');
+  try { localStorage.setItem(appearanceKey, root.dataset.appearance); } catch {}
+}
+appearanceButton.onclick = () => chooseAppearance(root.dataset.appearance !== 'dark');
+
 function applyAppearance(value) {
   root.dataset.appearance = value === 'dark' ? 'dark' : 'light';
+  appearanceButton.setAttribute('aria-pressed', root.dataset.appearance === 'dark');
   for (const control of appearanceControls) {
     control.checked = root.dataset.appearance === 'dark';
   }
@@ -66,14 +82,11 @@ function applyAppearance(value) {
 
 function addAppearanceControl(container) {
   const label = document.createElement('label');
-  label.className = 'appearance-option';
+  label.className = 'appearance-option switch';
   const control = document.createElement('input');
   control.type = 'checkbox';
   control.checked = root.dataset.appearance === 'dark';
-  control.addEventListener('change', () => {
-    applyAppearance(control.checked ? 'dark' : 'light');
-    try { localStorage.setItem(appearanceKey, root.dataset.appearance); } catch {}
-  });
+  control.addEventListener('change', () => chooseAppearance(control.checked));
   appearanceControls.push(control);
   label.append(control, 'Modo escuro');
   container.append(label);
@@ -148,14 +161,19 @@ document.getElementById('allBinders').onclick = () => {
     progress.max = cards.length || 1;
     progress.value = owned;
     progress.setAttribute('aria-label', 'Cartas que tenho dentre as cadastradas');
-    button.append(title, info, progress, summary);
+    const cover = document.createElement('span');
+    cover.className = 'shelf-cover';
+    cover.innerHTML = '<svg aria-hidden="true"><use href="#ball"/></svg>';
+    cover.style.setProperty('--tint', binder.themeId === 'charizard' ? 'transparent' : binder.binderColor);
+    if (key === storageKey) button.setAttribute('aria-current', 'true');
+    button.append(cover, title, info, progress, summary);
     button.onclick = () => openBinder(key === baseKey ? '' : key.slice(shelfPrefix.length));
     const entry = document.createElement('article');
     const actions = document.createElement('details');
     actions.className = 'binder-actions';
     actions.name = 'shelf-actions';
     const trigger = document.createElement('summary');
-    trigger.textContent = '⋮';
+    trigger.textContent = '•••';
     trigger.setAttribute('aria-label', 'Opções de ' + title.textContent);
     const panel = document.createElement('div');
     const rename = document.createElement('button');
@@ -166,9 +184,13 @@ document.getElementById('allBinders').onclick = () => {
     input.setAttribute('aria-label','Novo nome do fichário');
     input.maxLength = 120;
     input.required = true;
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.textContent = 'Cancelar';
+    cancel.onclick = () => { form.hidden = true; trigger.focus(); };
     const confirm = document.createElement('button');
     confirm.textContent = 'Salvar nome';
-    form.append(input, confirm);
+    form.append(input, confirm, cancel);
     form.hidden = true;
     rename.onclick = () => {
       actions.open = false;
@@ -200,7 +222,15 @@ document.getElementById('allBinders').onclick = () => {
     remove.onclick = () => {
       actions.open = false;
       trigger.focus();
-      if (!window.confirm('Excluir o fichário “' + title.textContent + '” e todas as cartas dele? Essa ação não pode ser desfeita.')) return;
+      openCustomDialog({
+        title: 'Excluir fichário?',
+        message: 'O fichário “' + title.textContent + '” e todas as cartas dele serão excluídos. Essa ação não pode ser desfeita.',
+        confirmLabel: 'Excluir fichário',
+        destructive: true,
+        onConfirm: deleteBinder
+      });
+    };
+    function deleteBinder() {
       try {
         const remaining = keys.find(other => other !== key && localStorage.getItem(other));
         if (key === storageKey && !remaining) {
@@ -215,8 +245,9 @@ document.getElementById('allBinders').onclick = () => {
         }
         entry.remove();
         filterBinders();
-      } catch { window.alert('Não foi possível excluir o fichário.'); }
-    };
+        shelfSearch.focus();
+      } catch { showToast('Não foi possível excluir o fichário.', 'error'); }
+    }
     panel.append(rename, remove);
     actions.append(trigger, panel);
     entry.append(button, actions, form);
@@ -309,9 +340,9 @@ export function renderThemeButtons() {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.dataset.themeId = theme.id;
-    btn.className = 'theme-swatch-btn px-2.5 py-1 rounded-xl text-[11px] font-bold text-white shadow flex items-center gap-1 transition hover:scale-105';
-    btn.style.backgroundColor = theme.color;
-    btn.innerHTML = '<span>' + theme.icon + '</span><span>' + escapeHtml(theme.name) + '</span>';
+    btn.className = 'theme-swatch-btn';
+    btn.style.setProperty('--swatch', theme.id === 'charizard' ? '#5831a1' : theme.color);
+    btn.textContent = theme.name;
     btn.addEventListener('click', function () {
       state.themeId = theme.id;
       state.binderColor = theme.color;
@@ -605,9 +636,7 @@ function bindBinderControls() {
   titleInput.addEventListener('input', function () {
     state.title = titleInput.value;
     document.getElementById('formatTitle').textContent = state.title || 'Meu Fichário';
-    const coverTitle=document.querySelector('.cover-title');
-    if(coverTitle){coverTitle.textContent=state.title||'Meu Fichário';}
-    document.getElementById('binderCoverTitle').textContent = state.title || 'Fichário Pokémon TCG';
+    CoverEditor.setTitle(state.title);
     saveState();
   });
   document.getElementById('view1PageBtn').addEventListener('click', function () {
@@ -626,12 +655,14 @@ function bindBinderControls() {
   // Painel retrátil de Personalização
   const settings = document.getElementById('binderSettings');
   function syncSettings() {
-    const layout = state.cols + 'x' + state.rows;
-    settings.querySelectorAll('[data-layout]').forEach(btn =>
-      btn.setAttribute('aria-pressed', String(btn.dataset.layout === layout)));
     settings.querySelectorAll('[data-mm]').forEach(input=>input.value=input.dataset.mm==='gutter' && !state.useGap ? 0 : state[input.dataset.mm]);
   }
-  document.getElementById('toggleCustomizeBtn').onclick=()=>{syncSettings();settings.showModal();};
+  // UI Layouts Directional Drawer (MIT), with native modal focus and Escape.
+  document.getElementById('toggleCustomizeBtn').onclick = () => {
+    syncSettings();
+    settings.showModal();
+    settings.scrollTop = 0;
+  };
   settings.addEventListener('click',event=>{
     if(event.target===settings){settings.close();return;}
     const d=event.target.dataset;
@@ -644,16 +675,6 @@ function bindBinderControls() {
     if(input.dataset.mm){if(!input.value || !input.validity.valid){syncSettings();return;}state[input.dataset.mm]=Number(input.value);if(input.dataset.mm==="gutter")state.useGap=true;}
     else return;
     renderBinder(false);saveState();syncSettings();
-  });
-  // Botões rápidos de grade (2x2, 3x3, 4x3, 4x4)
-  document.querySelectorAll('.grid-preset-btn').forEach((btn) => {
-    btn.addEventListener('click', function () {
-      const parts = (btn.dataset.grid || '3x3').split('x');
-      state.cols = parseInt(parts[0], 10) || 3;
-      state.rows = parseInt(parts[1], 10) || 3;
-      saveState();
-      renderBinder(true);
-    });
   });
   // Seletores numéricos de Colunas e Linhas (1 a 6)
   document.getElementById('customColsInput').addEventListener('change', function (e) {
@@ -749,12 +770,19 @@ function bindFileTools() {
   // Menu de Ferramentas (JSON / Marcar Todas / Limpar)
   const toolsBtn = document.getElementById('toolsMenuBtn');
   const toolsDropdown = document.getElementById('toolsDropdown');
-  toolsBtn.addEventListener('click', function (e) {
-    e.stopPropagation();
-    toolsDropdown.classList.toggle('hidden');
+  function toggleTools(open) {
+    toolsDropdown.classList.toggle('hidden', !open);
+    toolsBtn.setAttribute('aria-expanded', open);
+  }
+  toolsBtn.addEventListener('click', () => toggleTools(toolsDropdown.classList.contains('hidden')));
+  document.addEventListener('click', event => {
+    if (!toolsBtn.contains(event.target)) toggleTools(false);
   });
-  document.addEventListener('click', function () {
-    toolsDropdown.classList.add('hidden');
+  toolsBtn.parentElement.addEventListener('focusout', event => {
+    if (event.relatedTarget && !toolsBtn.parentElement.contains(event.relatedTarget)) toggleTools(false);
+  });
+  toolsBtn.parentElement.addEventListener('keydown', event => {
+    if (event.key === 'Escape') { toggleTools(false); toolsBtn.focus(); }
   });
   document.getElementById('exportJsonBtn').addEventListener('click', exportCollectionJson);
   document.getElementById('importJsonInput').addEventListener('change', function (e) {
@@ -772,9 +800,10 @@ function bindFileTools() {
   });
   document.getElementById('clearBinderBtn').addEventListener('click', function () {
     openCustomDialog({
-      title: 'Esvaziar Fichário',
+      title: 'Esvaziar fichário?',
       message: 'Tem certeza de que deseja remover todas as cartas atualmente guardadas no fichário? Suas cores, páginas e configurações de grade serão mantidas.',
-      confirmLabel: 'Sim, Esvaziar',
+      confirmLabel: 'Esvaziar fichário',
+      destructive: true,
       onConfirm: function () {
         state.slots = [];
         state.currentPage = 0;
@@ -966,14 +995,22 @@ function bindDialogControls() {
   });
   // Atalhos de Teclado (Setas p/ páginas ou cartas no modal, Esc p/ fechar)
   document.addEventListener('keydown', function (e) {
-    if (shelf.open || picker.open || document.getElementById('ownershipDialog').open) return;
+    if (e.defaultPrevented || document.querySelector('dialog[open]:not(#cardInspectModal), :popover-open')) return;
+    const catalog = document.getElementById('catalogDrawer');
+    if (e.key === 'Escape' && ui.inspectingSlotIndex === null && !catalog.hidden) {
+      if (ui.filterPopoverOpen) {
+        toggleFilterPopover(false);
+        document.getElementById('toggleFilterPopoverBtn').focus();
+      } else toggleCatalogDrawer(false);
+      return;
+    }
+    if (catalog.contains(e.target)) return;
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA')) {
       if (e.key === 'Escape') e.target.blur();
       return;
     }
     if (e.key === 'Escape') {
-      closeInspectModal();
-      closeCustomDialog();
+      if (ui.inspectingSlotIndex !== null) closeInspectModal();
     } else if (e.key === 'ArrowLeft') {
       if (ui.inspectingSlotIndex !== null) {
         const prev = findAdjacentOccupiedSlot(ui.inspectingSlotIndex, -1);
@@ -990,8 +1027,5 @@ function bindDialogControls() {
       }
     }
   });
-  // Responsividade ao redimensionar janela
-  window.addEventListener('resize', function () {
-    updateCssVariables();
-  });
+
 }
