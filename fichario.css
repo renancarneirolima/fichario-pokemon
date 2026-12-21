@@ -28,7 +28,7 @@
   --display: "Plus Jakarta Sans", Inter, sans-serif;
   --ease: cubic-bezier(.23, 1, .32, 1);
   --lift: 0 8px 32px #1811361a, 0 2px 5px #1811360b;
-  --art: url("assets/vale.webp");
+  --cover-default: #483180;
   accent-color: var(--action);
   color-scheme: light;
 }
@@ -193,7 +193,7 @@ main {
   border: 5px solid var(--frame);
   border-radius: 17px;
 }
-[data-theme="charizard"] #binderSpreadContainer { --tint: transparent; --frame: #2a2144 }
+[data-theme="charizard"] #binderSpreadContainer { --tint: var(--cover-default); --frame: #2a2144 }
 #binderSpreadContainer.spread { width: min(100%, 2 * var(--page-width) + 14px); grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px }
 .spine {
   position: absolute; z-index: 3; pointer-events: none;
@@ -212,31 +212,32 @@ main {
   box-shadow: 0 1px 1px #ffffff66, 0 -1px 2px #0009;
 }
 .spine i::after { left: auto; right: -4px }
+/* As cores muito claras precisam de contraste com as letras brancas. */
+.cover-shell, .shelf-cover {
+  background-color: var(--tint);
+  background-color: oklch(from var(--tint) min(l, .48) c h);
+  color: white;
+}
 .cover-shell {
   container: cover / size; position: relative;
-  border-radius: 12px 4px 4px 12px; overflow: hidden; color: white;
-  background: #251458;
+  border-radius: 12px 4px 4px 12px; overflow: hidden;
 }
 .cover-spread .cover-shell { border-radius: 12px; aspect-ratio: .71 }
 .cover-paper {
   display: flex; position: absolute; inset: 0; flex-direction: column;
-  justify-content: space-between; align-items: center; text-align: center;
-  background: var(--art) center / 100% 100%, #201342;
-  box-shadow: inset -7px 0 12px #0b032650;
+  align-items: center; text-align: center;
 }
-.cover-paper::before { content: ""; background: var(--tint); position: absolute; inset: 0; mix-blend-mode: color; opacity: .72; pointer-events: none }
 .cover-paper::after {
   content: ""; position: absolute; inset: 8px; border-radius: 7px 2px 2px 7px;
-  border: 1px dashed #ffe9fd50; pointer-events: none;
+  border: 1px dashed #ffffff38; pointer-events: none;
 }
-.cover-heading { width: 91%; position: relative; margin-top: 11%; text-shadow: 0 2px 5px #15103644 }
-.cover-seal { display: flex; align-items: center; justify-content: center; gap: 4cqw; margin-bottom: 4cqw; color: #fae5ce }
-.cover-seal::before,.cover-seal::after { content: ""; width: 11cqw; height: 1px; background: currentColor; opacity: .64 }
-.cover-seal svg { width: 8.6cqw; height: 8.6cqw }
+.cover-heading { width: 88%; margin-block: auto }
+.cover-seal { display: flex; justify-content: center; margin-bottom: 4cqw; color: #ffffffcf }
+.cover-seal svg { width: 9cqw; height: 9cqw }
 .cover-title { word-spacing: .055em; font-size: max(5.5cqw,var(--title-size)); letter-spacing: -.045em; line-height: 1.13; text-wrap: balance; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; padding-bottom: .12em }
-.cover-heading p { color: #f9e2ff; text-transform: uppercase; font-weight: 650; font-size: 2.65cqw; letter-spacing: .32em; margin-top: 2.7cqw }
+.cover-heading p { color: #ffffffcf; text-transform: uppercase; font-weight: 650; font-size: 2.65cqw; letter-spacing: .32em; margin-top: 2.7cqw }
 .cover-counts { width: 83%; display: grid; position: relative; grid-template-columns: repeat(3,1fr); margin-bottom: 8.6% }
-.cover-counts span { font-size: max(11px,2.95cqw); color: #e2ddf4; line-height: 1.35; font-weight: 500 }
+.cover-counts span { font-size: max(11px,2.95cqw); color: #ffffffe0; line-height: 1.35; font-weight: 500 }
 .cover-counts span + span { border-left: 1px solid #ffffff40 }
 .cover-counts strong { display: block; font: 750 6.2cqw/1.12 var(--display); color: white; margin-bottom: 1.2cqw }
 .sheet {
@@ -317,14 +318,15 @@ main {
   .opening-spread .sheet { display: flex; flex-direction: column; justify-content: center }
 }
 @container cover (aspect-ratio > 6/5) {
-  .opening-spread .cover-paper { align-items: flex-start; justify-content: center; gap: 4cqw; background: linear-gradient(90deg,#251453 29%,transparent 66%),var(--art) right 57% / 72% auto no-repeat,#251453 }
+  .opening-spread .cover-paper { justify-content: center; gap: 4cqw }
   .opening-spread .cover-paper::after { inset: 5px }
-  .opening-spread .cover-heading { width: 62%; margin: 0 0 0 5%; text-align: left }
-  .opening-spread .cover-title { font-size: clamp(4.5cqw,var(--title-size),6.25cqw) }
-  .opening-spread .cover-seal,.opening-spread .cover-heading p { display: none }
-  .opening-spread .cover-counts { width: 51%; margin: 0 0 0 3%; grid-template-columns: 1fr 1fr 1.38fr }
-  .opening-spread .cover-counts span { text-shadow: 0 1px 3px #14082a; color: white; font-size: 3cqw }
-  .opening-spread .cover-counts strong { font-size: 4.6cqw }
+  .opening-spread .cover-heading { margin: 0; display: flex; align-items: center; justify-content: center; gap: 2.5cqw }
+  .opening-spread .cover-title { font-size: clamp(4.5cqw,var(--title-size),6.25cqw); padding: 0 }
+  .opening-spread .cover-seal { margin: 0 }
+  .opening-spread .cover-seal svg { width: 6cqw; height: 6cqw }
+  .opening-spread .cover-heading p { display: none }
+  .opening-spread .cover-counts { margin: 0 }
+  .opening-spread .cover-counts strong { font-size: 5cqw; margin-bottom: .5cqw }
 }
 @container workspace (width < 780px) {
   .tool-bar { width: calc(100% - 28px); gap: 3px }
@@ -532,10 +534,9 @@ summary::-webkit-details-marker { display: none }
 }
 .shelf-cover {
   height: 126px; display: flex; align-items: center; justify-content: center;
-  background: var(--art) center 51% / cover, var(--tint);
-  background-blend-mode: luminosity; border-radius: 6px; margin-bottom: 14px;
+  border-radius: 6px; margin-bottom: 14px;
 }
-.shelf-cover svg { width: 44px; height: 44px; color: #fff; filter: drop-shadow(0 2px 3px #35185555) }
+.shelf-cover svg { width: 44px; height: 44px; color: #ffffffcf }
 #shelfItems strong { display: block; padding-right: 34px; font: 800 20px/1.3 var(--display); letter-spacing: -.03em }
 #shelfItems small,.collection-summary { color: var(--muted); font-weight: 450; font-size: 13px; margin-top: 4px }
 #shelfItems progress { display: block; width: 100%; margin: 14px 0 6px; height: 6px; border: 0; background: var(--line) }

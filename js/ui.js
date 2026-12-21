@@ -164,7 +164,7 @@ document.getElementById('allBinders').onclick = () => {
     const cover = document.createElement('span');
     cover.className = 'shelf-cover';
     cover.innerHTML = '<svg aria-hidden="true"><use href="#ball"/></svg>';
-    cover.style.setProperty('--tint', binder.themeId === 'charizard' ? 'transparent' : binder.binderColor);
+    cover.style.setProperty('--tint', binder.themeId === 'charizard' ? 'var(--cover-default)' : binder.binderColor);
     if (key === storageKey) button.setAttribute('aria-current', 'true');
     button.append(cover, title, info, progress, summary);
     button.onclick = () => openBinder(key === baseKey ? '' : key.slice(shelfPrefix.length));
@@ -341,7 +341,7 @@ export function renderThemeButtons() {
     btn.type = 'button';
     btn.dataset.themeId = theme.id;
     btn.className = 'theme-swatch-btn';
-    btn.style.setProperty('--swatch', theme.id === 'charizard' ? '#5831a1' : theme.color);
+    btn.style.setProperty('--swatch', theme.id === 'charizard' ? 'var(--cover-default)' : theme.color);
     btn.textContent = theme.name;
     btn.addEventListener('click', function () {
       state.themeId = theme.id;

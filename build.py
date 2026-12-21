@@ -69,12 +69,11 @@ for name in ("cards", "front-images"):
 html = html.replace("</body>", "\n".join(resources) + "\n</body>")
 entry_name = embed(root / entry)
 css = (root / "fichario.css").read_text(encoding="utf-8")
-# Keep the cover, fonts and redistribution notices in the portable edition.
-for filename, mime in (("vale.webp", "image/webp"), ("inter.woff2", "font/woff2"),
-                       ("plus-jakarta-sans.woff2", "font/woff2")):
+# Keep fonts and redistribution notices in the portable edition.
+for filename in ("inter.woff2", "plus-jakarta-sans.woff2"):
     asset = "assets/" + filename
     encoded = base64.b64encode((root / asset).read_bytes()).decode("ascii")
-    css = css.replace(f'url("{asset}")', f'url("data:{mime};base64,{encoded}")')
+    css = css.replace(f'url("{asset}")', f'url("data:font/woff2;base64,{encoded}")')
 notices = [root / "THIRD_PARTY.md", *sorted((root / "assets").glob("*-LICENSE.txt"))]
 credits = "\n".join(path.read_text(encoding="utf-8") for path in notices)
 html = html.replace("</body>", f'<script type="text/plain" id="licenses">{credits}</script>\n</body>')
